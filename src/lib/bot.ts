@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { patEnrollments, patSessions, type PatEnrollment } from "@/db/schema";
+import { patEnrollments, patSessions, patSettings, type PatEnrollment } from "@/db/schema";
 import { bookingToken } from "./link-token";
 import { sendVia } from "./wa-cloud";
 import { gatewayEnabled, gatewaySend } from "./gateway";
@@ -51,14 +51,57 @@ export const waConfig = () => ({ phoneId: process.env.WA_PHONE_ID ?? "", token: 
 
 async function load(wa: string) {
   const row = await db.query.patSessions.findFirst({ where: eq(patSessions.phone, wa) });
-  return { state: (row?.state ?? {}) as State, humanUntil: row?.humanUntil?.getTime() ?? 0, exists: !!row };
+  return { state: (row?.state ?? {}) as State, humanUntil: row?.humanUntil?.getTime() ?? 0, botOff: !!row?.botOff, exists: !!row };
+}
+
+/* ───────── pausas desde el panel ───────── */
+
+const PAUSE_KEY = "bot_paused";
+
+/** ¿El bot está apagado en todos los chats? */
+export async function botPaused() {
+  const row = await db.query.patSettings.findFirst({ where: eq(patSettings.key, PAUSE_KEY) });
+  return row?.value === "1";
+}
+
+export async function setBotPaused(paused: boolean) {
+  const set = { value: paused ? "1" : "0", updatedAt: new Date() };
+  await db.insert(patSettings).values({ key: PAUSE_KEY, ...set }).onConflictDoUpdate({ target: patSettings.key, set });
+}
+
+/** Apaga o reactiva el bot en un chat. Queda guardado aunque el conector se reinicie. */
+export async function setChatBotOff(wa: string, off: boolean, now = Date.now()) {
+  // Al reactivarlo también se quita la pausa temporal de 2 h para que responda ya
+  const set = { botOff: off, updatedAt: new Date(now), ...(off ? {} : { humanUntil: null }) };
+  await db
+    .insert(patSessions)
+    .values({ phone: wa, state: {}, createdAt: new Date(now), ...set })
+    .onConflictDoUpdate({ target: patSessions.phone, set });
+}
+
+/** Guarda lo que escribió la persona aunque el bot esté apagado: así el panel ve prospectos y comprobantes. */
+async function track(wa: string, input: BotInput, now: number) {
+  const choice = input.choiceId ?? "";
+  const media = choice.startsWith("media:");
+  const label = choice === "media:image" ? "📷 Foto" : choice === "media:audio" ? "🎤 Audio" : choice === "media:attachment" ? "📎 Archivo" : "";
+  const text = (input.text ?? "").trim();
+  const lastText = (media ? [label, text].filter(Boolean).join(" · ") : text || (choice ? `Opción: ${choice}` : "")).slice(0, 300);
+  const set = {
+    lastInAt: new Date(now),
+    ...(lastText ? { lastText } : {}),
+    ...(choice === "media:image" || choice === "media:attachment" ? { receiptAt: new Date(now) } : {}),
+  };
+  await db
+    .insert(patSessions)
+    .values({ phone: wa, state: {}, createdAt: new Date(now), updatedAt: new Date(now), ...set })
+    .onConflictDoUpdate({ target: patSessions.phone, set });
 }
 
 async function save(wa: string, state: State, now: number, humanUntil?: number | null) {
   const set = { state, updatedAt: new Date(now), ...(humanUntil !== undefined ? { humanUntil: humanUntil ? new Date(humanUntil) : null } : {}) };
   await db
     .insert(patSessions)
-    .values({ phone: wa, ...set })
+    .values({ phone: wa, createdAt: new Date(now), ...set })
     .onConflictDoUpdate({ target: patSessions.phone, set });
 }
 
@@ -182,9 +225,13 @@ const has = (t: string, re: RegExp) => re.test(t);
 
 export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now()): Promise<BotReply[]> {
   const wa = fromRaw.replace(/\D/g, "");
-  const { state, humanUntil } = await load(wa);
-  const t = norm(input.text ?? "");
   const choice = input.choiceId ?? "";
+  if (choice !== "human:takeover") await track(wa, input, now);
+  const { state, humanUntil, botOff } = await load(wa);
+  // Apagado desde el panel (en todos los chats o solo en este): no responde nada, ni con «menú».
+  // Lo que escribió ya quedó guardado arriba para que el equipo lo vea.
+  if (botOff || (await botPaused())) return [];
+  const t = norm(input.text ?? "");
   /** Solo «menú» reactiva al bot si está en pausa (un «hola» en medio de una conversación con una persona no) */
   const wantsMenu = /^(menu|inicio)$/.test(t);
 

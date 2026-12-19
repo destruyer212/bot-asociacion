@@ -103,6 +103,42 @@ export async function retryEnrollmentEmail(id: string) {
   return { ok: false, error: "No se pudo enviar. Revisa los logs del servidor" };
 }
 
+/** Apaga o prende el bot en TODOS los chats. */
+export async function setGlobalPause(paused: boolean) {
+  if (!(await isAdmin())) return { ok: false, error: "No autorizado" };
+  const { setBotPaused } = await import("@/lib/bot");
+  const { revalidatePath } = await import("next/cache");
+  await setBotPaused(paused === true);
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Apaga o prende el bot en un chat. Acepta 9 dígitos (se asume Perú) o el número internacional. */
+export async function setChatPause(phone: string, off: boolean) {
+  if (!(await isAdmin())) return { ok: false, error: "No autorizado" };
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  const wa = digits.length === 9 ? `51${digits}` : digits;
+  if (wa.length < 10 || wa.length > 15) return { ok: false, error: "Número inválido (usa 9 dígitos, ej. 987654321)" };
+  const { setChatBotOff } = await import("@/lib/bot");
+  const { revalidatePath } = await import("next/cache");
+  await setChatBotOff(wa, off === true);
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Cancela una preinscripción (no pagó o se dio de baja). No avisa a la alumna. */
+export async function cancelEnrollment(id: string) {
+  if (!(await isAdmin())) return { ok: false, error: "No autorizado" };
+  const { db } = await import("@/db");
+  const { patEnrollments } = await import("@/db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  const { revalidatePath } = await import("next/cache");
+  const r = await db.update(patEnrollments).set({ status: "cancelada" }).where(and(eq(patEnrollments.id, String(id).slice(0, 64)), eq(patEnrollments.status, "pre")));
+  if (!r.rowsAffected) return { ok: false, error: "Solo se cancelan preinscripciones pendientes" };
+  revalidatePath("/");
+  return { ok: true };
+}
+
 /** Entrada al panel con la clave de ADMIN_PASSWORD */
 export async function login(_: { error: string }, form: FormData): Promise<{ error: string }> {
   const ok = await signIn(String(form.get("password") ?? "").slice(0, 200));

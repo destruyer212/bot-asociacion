@@ -18,6 +18,21 @@ export const patSessions = sqliteTable("pat_sessions", {
   phone: text("phone").primaryKey(),
   state: text("state", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
   humanUntil: integer("human_until", { mode: "timestamp_ms" }),
+  /** Apagado a mano desde el panel: el bot no responde en este chat hasta que lo reactiven */
+  botOff: integer("bot_off", { mode: "boolean" }).notNull().default(false),
+  /** Último mensaje que escribió la persona (para el panel) */
+  lastText: text("last_text"),
+  lastInAt: integer("last_in_at", { mode: "timestamp_ms" }),
+  /** Cuándo mandó una foto o archivo (posible comprobante de pago) */
+  receiptAt: integer("receipt_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** Ajustes generales del bot (bot_paused = "1" apaga el bot en todos los chats) */
+export const patSettings = sqliteTable("pat_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 

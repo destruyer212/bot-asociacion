@@ -68,6 +68,8 @@ const chats = new Map<string, { options: Options | null; jid: string }>();
 const sentByBot = new Set<string>();
 /** Mientras el bot escribe en un chat, los mensajes "propios" de ese chat son del bot */
 const botBusyUntil = new Map<string, number>();
+/** Mensajes recibidos que aún no se marcan como leídos (se marcan cuando el bot contesta) */
+const unread = new Map<string, WAMessage["key"][]>();
 /** Mensajes de texto seguidos ("hola" "buenas" "info"): se juntan y se responde una sola vez */
 const pending = new Map<string, { texts: string[]; timer: NodeJS.Timeout; firstAt: number }>();
 const QUIET_MS = 3500; // espera a que deje de escribir
@@ -265,14 +267,15 @@ async function handle(s: WASocket, m: WAMessage, type: string) {
   log(`← +${who.key}: ${media ? `[${media.slice(6)}]` : text.slice(0, 80)}`);
   metrics.received++;
   record("received", `Mensaje privado de ${safePhone(who.key)}`);
-  await s.readMessages([m.key]).catch(() => {});
+  // Se marca como leído solo si el bot contesta: con el bot en pausa queda sin leer para el equipo
+  unread.set(who.key, [...(unread.get(who.key) ?? []), m.key].slice(-50));
 
   // Eligió una opción o mandó un adjunto: se responde ya (y se descarta lo que estaba esperando)
   if (choiceId) {
     const p = pending.get(who.key);
     if (p) clearTimeout(p.timer);
     pending.delete(who.key);
-    return deliver(who.key, await ask(who.key, { choiceId }));
+    return deliver(who.key, await ask(who.key, { choiceId, ...(media && text.trim() ? { text: text.trim() } : {}) }));
   }
   if (!text.trim()) return;
 
@@ -310,6 +313,9 @@ async function ask(from: string, input: { text?: string; choiceId?: string }): P
 async function deliver(key: string, replies: BotReply[]) {
   const s = sock;
   if (!s || status !== "conectado" || !replies.length) return;
+  const keys = unread.get(key);
+  unread.delete(key);
+  if (keys?.length) await s.readMessages(keys).catch(() => {});
   const chat = chats.get(key) ?? { options: null, jid: `${key}@s.whatsapp.net` };
   const { out, options } = renderAsText(replies);
   botBusyUntil.set(key, Date.now() + 60_000);
