@@ -4,7 +4,7 @@
 
 import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, Check, ChevronDown, Clock, Copy, GraduationCap, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import { capName, FAQ, fmtPhone, fmtStart, money, monthly, ORG, perClass, tallerById, TALLERES, type Taller } from "@/lib/info";
+import { capName, FAQ, fmtPhone, fmtStart, money, monthly, ORG, tallerById, TALLERES, type Taller } from "@/lib/info";
 import { cn } from "@/lib/format";
 import { enroll, type EnrollResult } from "./actions";
 
@@ -341,7 +341,7 @@ function PickTaller({ value, onPick, onAsesor }: { value: string; onPick: (id: s
                     <BadgeCheck className="size-3.5" /> Certificado + PDF impreso
                   </span>
                   <span className="flex items-center gap-1 rounded-full bg-[#f3f5f9] px-2.5 py-1">
-                    <Sparkles className="size-3.5" /> {monthly()} · ¡{perClass(t)} la clase!
+                    <Sparkles className="size-3.5" /> {monthly()} · trae tus propios materiales
                   </span>
                 </div>
               </div>

@@ -6,7 +6,7 @@ import { bookingToken } from "./link-token";
 import { sendVia } from "./wa-cloud";
 import { gatewayEnabled, gatewaySend } from "./gateway";
 import type { BotInput, BotReply } from "./types";
-import { fmtPhone, fmtStart, levelsPath, money, monthly, norm, ORG, perClass, tallerById, TALLERES, type Taller } from "./info";
+import { fmtPhone, fmtStart, levelsPath, money, monthly, norm, ORG, tallerById, TALLERES, type Taller } from "./info";
 
 /* ─────────────────────────────────────────────────────────────
    Bot de WhatsApp de la Asociación Privada de Patronato.
@@ -87,7 +87,7 @@ const infoList = (body = "¿Tienes alguna duda? 🤔 Elige una opción o escríb
     { id: "info:precio", title: "💰 Precio y qué incluye", description: `${monthly()} · certificado, asesoría y PDF` },
     { id: "info:pago", title: "💜 Pago con Yape", description: `Yapea tu primer mes al ${fmtPhone(ORG.yape)}` },
     { id: "info:ubicacion", title: "📍 Ubicación", description: "Callao – Lima, cerca al Mercado Santa Rosa" },
-    { id: "info:requisitos", title: "🙋 Requisitos y edad", description: "No necesitas experiencia previa" },
+    { id: "info:requisitos", title: "🙋 Requisitos y edad", description: "Sin experiencia previa; trae tus materiales" },
     { id: "info:certificado", title: "🎓 Certificado", description: "Certificado de participación" },
     { id: "info:mias", title: "📝 Mis inscripciones", description: "Revisa los talleres que separaste" },
     { id: "info:asesor", title: "💬 Hablar con un asesor", description: "Te responde una persona del equipo" },
@@ -107,7 +107,7 @@ function welcome(wa: string): BotReply[] {
     },
     inscribir(
       wa,
-      `🔥 *Solo ${monthly()}* · ¡desde ${money(ORG.price / 8)} la clase!\n📅 Inicio de clases: *${fmtStart(first.start, { weekday: false })}*\n⏰ Horario: ${ORG.hours}\n📈 Básico, intermedio y avanzado: ${ORG.levelMonths} meses cada nivel\n🎓 Incluye certificado de participación\n\nElige tu taller y separa tu cupo aquí 👇`,
+      `🔥 *Solo ${monthly()}* · cada alumno trae sus materiales\n📅 Inicio de clases: *${fmtStart(first.start, { weekday: false })}*\n⏰ Horario: ${ORG.hours}\n📈 Básico, intermedio y avanzado: ${ORG.levelMonths} meses cada nivel\n🎓 Incluye certificado de participación\n\nElige tu taller y separa tu cupo aquí 👇`,
     ),
   ];
 }
@@ -124,7 +124,7 @@ function talleresList(body = "Estos son nuestros talleres de verano 👇 Toca un
 function tallerDetail(wa: string, t: Taller): BotReply {
   return inscribir(
     wa,
-    `${t.emoji} *${t.name}*\n\n${t.blurb}\n\n💰 *Solo ${monthly()}* · ${t.perMonth} clases (¡sale a ${perClass(t)} la clase!)\n🗓️ ${t.days} · ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses: básico → intermedio → avanzado\n\n🎓 Incluye certificado, asesoría constante y PDF impreso.`,
+    `${t.emoji} *${t.name}*\n\n${t.blurb}\n\n💰 *Solo ${monthly()}* · ${t.perMonth} clases al mes\n🗓️ ${t.days} · ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses: básico → intermedio → avanzado\n\n🧰 Cada alumno trae sus propios materiales; el Patronato no los proporciona.\n🎓 Incluye certificado, asesoría constante y PDF impreso.`,
     t,
   );
 }
@@ -133,7 +133,7 @@ const ANSWERS = {
   precio: (wa: string) =>
     inscribir(
       wa,
-      `💰 *Solo ${monthly()}*\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n💅 En manicurista ¡te sale a *${perClass(TALLERES.find((x) => x.perMonth === 8) ?? TALLERES[0]!)} la clase*!\n\n🔴 Incluye:\n${ORG.includes.map((i) => `↪ ${i}`).join("\n")}\n\n📈 ${levelsPath()}. Cursos 100 % prácticos y teóricos, de la mano de profesionales.\n\n💜 Separas tu cupo yapeando tu primer mes al *${fmtPhone(ORG.yape)}*\n\n⚠️ ${ORG.policy}`,
+      `💰 *Solo ${monthly()}*\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n🧰 Cada alumno trae sus propios materiales; el Patronato no los proporciona.\n\n🔴 Incluye:\n${ORG.includes.map((i) => `↪ ${i}`).join("\n")}\n\n📈 ${levelsPath()}. Cursos 100 % prácticos y teóricos, de la mano de profesionales.\n\n💜 Separas tu cupo yapeando tu primer mes al *${fmtPhone(ORG.yape)}*\n\n⚠️ ${ORG.policy}`,
     ),
   horario: (wa: string) =>
     inscribir(
@@ -145,8 +145,10 @@ const ANSWERS = {
   requisitos: (wa: string) =>
     inscribir(
       wa,
-      `🙋 *¡No hay límite de edad!*\n\nNo necesitas tener conocimiento previo: empiezas en el nivel básico y avanzas a intermedio y avanzado 💪\n\nSolo trae muchas ganas de aprender ✨`,
+      `🙋 *¡No hay límite de edad!*\n\nNo necesitas tener conocimiento previo: empiezas en el nivel básico y avanzas a intermedio y avanzado 💪\n\n🧰 Cada alumno debe traer sus propios materiales; el Patronato no los proporciona.`,
     ),
+  materiales: (wa: string) =>
+    inscribir(wa, "🧰 *Materiales para las clases*\n\nCada alumno debe traer sus propios materiales. El Patronato no los proporciona. Si necesitas la lista para un taller específico, escribe *asesor* y el equipo te orientará."),
   ubicacion: (): BotReply => ({
     kind: "buttons",
     body: `📍 *Nos encontramos en:*\n${ORG.address}\n(Referencia: ${ORG.reference.charAt(0).toLowerCase() + ORG.reference.slice(1)})\n\n🗺️ Cómo llegar: ${ORG.maps}\n\n⏰ Clases de ${ORG.hours}`,
@@ -265,6 +267,7 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
     case "horario":
     case "certificado":
     case "requisitos":
+    case "materiales":
       return reply([ANSWERS[key](wa)]);
     case "ubicacion":
     case "pago":
@@ -320,6 +323,7 @@ function intent(t: string) {
   if (has(t, /devol|reembols|devuelv|cambio de taller/) && aboutPatronato) return "devolucion";
   if (has(t, /resena|opinion|calific|estrellas|comentario en google/) && aboutPatronato) return "resena";
   if (has(t, /certific|diploma|constancia/) && aboutPatronato) return "certificado";
+  if (has(t, /material|herramienta|insumo/)) return "materiales";
   if (has(t, /edad|requisit|experiencia|conocimiento|principiante|desde cero/) && aboutPatronato) return "requisitos";
   if (/^(ubicacion|direccion|donde quedan|donde estan|donde se ubican|donde es|como llego)$/.test(t) || (aboutPatronato && has(t, /donde|direccion|ubica|llegar|mapa|queda|local\b/))) return "ubicacion";
   if (/^(yape|pago|pagar|como pago|donde pago|formas de pago|numero de yape)$/.test(t) || (aboutPatronato && has(t, /yape|yapear|yapeo|plin|pago|pagar|pague|deposit|transfer/))) return "pago";

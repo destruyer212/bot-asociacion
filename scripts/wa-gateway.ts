@@ -92,57 +92,115 @@ const quiet: Logger = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (...a: unknown[]) => console.log(new Date().toLocaleTimeString("es-PE"), ...a);
+let reconnectTimer: NodeJS.Timeout | null = null;
+let connectTimeout: NodeJS.Timeout | null = null;
+let reconnectAttempts = 0;
+let connecting = false;
+
+function scheduleReconnect(reason: string, immediate = false) {
+  if (reconnectTimer) return;
+  const delay = immediate ? 1500 : Math.min(120_000, 3000 * 2 ** Math.min(reconnectAttempts++, 6));
+  status = "desconectado";
+  log(`↻ ${reason}. Reintento en ${Math.ceil(delay / 1000)} s`);
+  record("connection", `${reason}; reintento en ${Math.ceil(delay / 1000)} s`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    void connect();
+  }, delay);
+}
 
 /* ───────── WhatsApp ───────── */
 
 async function connect() {
-  mkdirSync("data", { recursive: true });
-  const { state, saveCreds } = await openAuthState({ dbPath: AUTH_DB, driver: "node:sqlite" });
-  sock = makeWASocket({
-    auth: state,
-    logger: quiet,
-    browser: Browsers.windows("Patronato Bot"),
-    markOnlineOnConnect: false, // así el celular sigue recibiendo notificaciones
-    syncFullHistory: false,
-  });
-  const s = sock;
-  s.ev.on("creds.update", saveCreds);
+  if (connecting || (sock && status === "conectado")) return;
+  connecting = true;
+  status = "iniciando";
+  qrDataUrl = null;
+  let state: Awaited<ReturnType<typeof openAuthState>>;
+  let s: WASocket;
+  try {
+    mkdirSync("data", { recursive: true });
+    state = await openAuthState({ dbPath: AUTH_DB, driver: "node:sqlite" });
+    s = makeWASocket({
+      auth: state.state,
+      logger: quiet,
+      browser: Browsers.windows("Patronato Bot"),
+      markOnlineOnConnect: false, // así el celular sigue recibiendo notificaciones
+      syncFullHistory: false,
+    });
+  } catch (e) {
+    connecting = false;
+    metrics.errors++;
+    const reason = e instanceof Error ? e.message : "Error al iniciar WhatsApp";
+    record("error", reason.slice(0, 120));
+    scheduleReconnect(`No se pudo iniciar WhatsApp: ${reason}`);
+    return;
+  }
+  sock = s;
+  connecting = false;
+  s.ev.on("creds.update", state.saveCreds);
+  connectTimeout = setTimeout(() => {
+    if (sock === s && status === "iniciando") {
+      log("⚠️ WhatsApp no terminó de conectar en 90 s");
+      void s.end(new Error("Tiempo de conexión agotado")).finally(() => {
+        if (sock === s) {
+          sock = null;
+          scheduleReconnect("Tiempo de conexión agotado");
+        }
+      }).catch((e) => log("✗ Error al cerrar conexión agotada:", e instanceof Error ? e.message : e));
+    }
+  }, 90_000);
 
   s.ev.on("connection.update", async (u) => {
+    if (sock !== s) return;
     if (u.qr) {
       status = "qr";
-      qrDataUrl = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
-      console.log(await QRCode.toString(u.qr, { type: "terminal", small: true }));
-      log(`📱 Escanea el QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo  (o abre http://localhost:${PORT})`);
+      if (connectTimeout) clearTimeout(connectTimeout);
+      connectTimeout = null;
+      try {
+        qrDataUrl = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 });
+        console.log(await QRCode.toString(u.qr, { type: "terminal", small: true }));
+        log(`📱 Escanea el QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo  (o abre http://localhost:${PORT})`);
+      } catch (e) {
+        metrics.errors++;
+        log("✗ No se pudo mostrar el QR:", e instanceof Error ? e.message : e);
+      }
     }
     if (u.connection === "open") {
+      if (connectTimeout) clearTimeout(connectTimeout);
+      connectTimeout = null;
       status = "conectado";
+      reconnectAttempts = 0;
       qrDataUrl = null;
       me = jidNormalizedUser(s.user?.id);
       log(`✅ Conectado como +${me.split("@")[0]}`);
       record("connection", "WhatsApp conectado");
     }
     if (u.connection === "close") {
+      if (connectTimeout) clearTimeout(connectTimeout);
+      connectTimeout = null;
       const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
       status = "desconectado";
       me = null;
+      sock = null;
       record("connection", `Conexión interrumpida (${code ?? "sin código"})`);
       if (code === DisconnectReason.loggedOut) {
         log("⚠️ Se cerró la sesión desde el celular. Genero un QR nuevo…");
         try {
           rmSync(AUTH_DB, { force: true });
         } catch {}
-        setTimeout(connect, 1500);
+        scheduleReconnect("Sesión cerrada; se necesita escanear un QR nuevo", true);
       } else if (code === DisconnectReason.connectionReplaced) {
-        log("⚠️ Otra instancia del conector abrió esta sesión. Cierro esta.");
+        log("⚠️ Otra instancia abrió esta sesión. No compito con ella; apágala para recuperar producción.");
+        record("error", "Otra instancia de WhatsApp reemplazó la sesión de producción");
       } else {
-        log(`↻ Conexión perdida (${code ?? "?"}). Reconectando…`);
-        setTimeout(connect, 3000);
+        scheduleReconnect(`Conexión perdida (${code ?? "sin código"})`);
       }
     }
   });
 
   s.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (sock !== s) return;
     if (type === "notify") log(`📨 WhatsApp entregó ${messages.length} mensaje(s) nuevos`);
     for (const m of messages) {
       try {

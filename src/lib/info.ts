@@ -112,8 +112,6 @@ export function fmtStart(iso: string, opts: { weekday?: boolean } = { weekday: t
 export const money = (n: number) => `S/ ${Number.isInteger(n) ? n : n.toFixed(2)}`;
 /** "S/ 50 al mes" */
 export const monthly = () => `${money(ORG.price)} al mes`;
-/** Lo que sale cada clase: S/ 6.25 en manicurista (8 al mes) */
-export const perClass = (t: Taller) => money(ORG.price / t.perMonth);
 /** "Básico 2 meses → Intermedio 2 meses → Avanzado 2 meses" */
 export const levelsPath = () => ORG.levels.map((l) => `${l} ${ORG.levelMonths} meses`).join(" → ");
 /** "maría fernández" → "María Fernández" */
@@ -135,6 +133,7 @@ export const FAQ: { q: string; a: string; link?: { href: string; label: string }
   { q: "¿Necesito experiencia previa?", a: "No. No necesitas conocimientos previos: empiezas en el nivel básico y avanzas a intermedio y avanzado, de la mano de profesionales expertos." },
   { q: "¿Hay límite de edad?", a: "¡No hay límite de edad! Solo trae muchas ganas de aprender." },
   { q: "¿Qué incluye?", a: `${ORG.includes.join(", ")}. Los cursos son 100 % prácticos y teóricos.` },
+  { q: "¿Debo llevar materiales?", a: "Sí. Cada alumno debe traer sus propios materiales; el Patronato no los proporciona." },
   {
     q: "¿Cuánto cuesta y cómo pago?",
     a: `Solo S/ ${ORG.price} al mes. Para separar tu cupo yapea tu primer mes al ${fmtPhone(ORG.yape)} y manda la captura por WhatsApp, o paga directamente en el local.`,
