@@ -131,7 +131,7 @@ export const norm = (s: string) =>
 /** Preguntas frecuentes de la página de inscripción (todo sale del flyer) */
 export const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = [
   { q: "¿Necesito experiencia previa?", a: "No. No necesitas conocimientos previos: empiezas en el nivel básico y avanzas a intermedio y avanzado, de la mano de profesionales expertos." },
-  { q: "¿Hay límite de edad?", a: "¡No hay límite de edad! Solo trae muchas ganas de aprender." },
+  { q: "¿Hay límite de edad?", a: "Los talleres son para alumnos desde los 12 años. Te pediremos la edad al inscribirte." },
   { q: "¿Qué incluye?", a: `${ORG.includes.join(", ")}. Los cursos son 100 % prácticos y teóricos.` },
   { q: "¿Debo llevar materiales?", a: "Sí. Cada alumno debe traer sus propios materiales; el Patronato no los proporciona." },
   {

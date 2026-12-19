@@ -9,6 +9,7 @@
     "start": "next start -p 3100",
     "lint": "eslint",
     "db:push": "drizzle-kit push --force",
+    "db:migrate": "node scripts/migrate-db.mjs",
     "wa": "tsx --env-file=.env.local scripts/wa-gateway.ts"
   },
   "dependencies": {

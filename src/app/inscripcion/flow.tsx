@@ -25,6 +25,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
   const [tallerId, setTallerId] = useState(props.initialTaller ?? "");
   const [level, setLevel] = useState<(typeof LEVELS)[number]["id"]>("Básico");
   const [name, setName] = useState(props.knownName ?? "");
+  const [age, setAge] = useState("");
   const [phone, setPhone] = useState("");
   const [accept, setAccept] = useState(false);
   const [website, setWebsite] = useState("");
@@ -46,6 +47,8 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
 
   const phoneOk = props.waLocal || /^9\d{8}$/.test(phone.replace(/\D/g, ""));
   const nameOk = name.trim().length >= 3 && !/\d/.test(name);
+  const ageValue = Number(age);
+  const ageOk = /^\d{1,3}$/.test(age) && Number.isInteger(ageValue) && ageValue >= 12 && ageValue <= 120;
 
   function back() {
     setError("");
@@ -57,7 +60,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
     if (!taller) return;
     setError("");
     start(async () => {
-      const r = await enroll({ t: props.token, tallerId: taller.id, level, name, phone, accept: accept as true, website }).catch(() => ({ ok: false as const, error: "Sin conexión. Inténtalo de nuevo." }));
+      const r = await enroll({ t: props.token, tallerId: taller.id, level, name, age: ageValue, phone, accept: accept as true, website }).catch(() => ({ ok: false as const, error: "Sin conexión. Inténtalo de nuevo." }));
       if (!r.ok) return setError(r.error);
       setResult(r);
       setPhase("done");
@@ -139,7 +142,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-[#55627a]">Cada nivel dura <b className="text-[var(--pat-navy)]">{ORG.levelMonths} meses</b>. ¿Nunca lo hiciste? Elige básico: no necesitas experiencia ni hay límite de edad 💛</p>
+              <p className="mt-2 text-xs text-[#55627a]">Cada nivel dura <b className="text-[var(--pat-navy)]">{ORG.levelMonths} meses</b>. ¿Nunca lo hiciste? Elige básico: no necesitas experiencia. Inscripciones desde los 12 años 💛</p>
             </fieldset>
 
             <label className="block">
@@ -152,6 +155,20 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
                 maxLength={60}
                 className="h-13 w-full rounded-2xl bg-white px-4 text-[16px] ring-1 ring-[var(--pat-navy)]/12 outline-none placeholder:text-[#9aa5b8] focus:ring-2 focus:ring-[var(--pat-gold)]"
               />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-sm font-bold text-[var(--pat-navy)]">Edad del alumno</span>
+              <input
+                value={age}
+                onChange={(e) => setAge(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Ej: 18"
+                maxLength={3}
+                className="h-13 w-full rounded-2xl bg-white px-4 text-[16px] ring-1 ring-[var(--pat-navy)]/12 outline-none placeholder:text-[#9aa5b8] focus:ring-2 focus:ring-[var(--pat-gold)]"
+              />
+              <span className="mt-1 block text-xs text-[#55627a]">Edad mínima: 12 años.</span>
             </label>
 
             {props.waLocal ? (
@@ -189,7 +206,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
               <h1 className="text-2xl font-extrabold tracking-tight text-[var(--pat-navy)]">Revisa y separa tu cupo</h1>
               <p className="mt-1 text-sm text-[#55627a]">Un último vistazo antes de confirmar.</p>
             </div>
-            <Ticket taller={taller} level={level} name={capName(name)} phone={props.waLocal ?? phone} />
+            <Ticket taller={taller} level={level} name={capName(name)} age={ageValue} phone={props.waLocal ?? phone} />
 
             <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-[var(--pat-navy)]/8">
               <p className="mb-2.5 text-xs font-bold tracking-[.14em] text-[var(--pat-gold)]">INCLUYE</p>
@@ -245,8 +262,8 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
               </MainButton>
             )}
             {phase === "datos" && (
-              <MainButton disabled={!nameOk || !phoneOk} onClick={() => setPhase("resumen")}>
-                {!nameOk ? "Escribe tu nombre" : !phoneOk ? "Escribe tu celular" : "Revisar inscripción"}
+              <MainButton disabled={!nameOk || !ageOk || !phoneOk} onClick={() => setPhase("resumen")}>
+                {!nameOk ? "Escribe tu nombre" : !ageOk ? "Edad mínima: 12 años" : !phoneOk ? "Escribe tu celular" : "Revisar inscripción"}
               </MainButton>
             )}
             {phase === "resumen" && (
@@ -395,7 +412,7 @@ function Thumb({ t, className }: { t: Taller; className?: string }) {
   );
 }
 
-function Ticket({ taller, level, name, phone }: { taller: Taller; level: string; name: string; phone: string }) {
+function Ticket({ taller, level, name, age, phone }: { taller: Taller; level: string; name: string; age: number; phone: string }) {
   const [wd, ...rest] = shortDate(taller.start).split(" ");
   return (
     <div className="relative overflow-hidden rounded-3xl bg-[linear-gradient(150deg,#0a3a7a,var(--pat-navy)_60%,#011632)] text-white shadow-xl shadow-[var(--pat-navy)]/25">
@@ -434,7 +451,7 @@ function Ticket({ taller, level, name, phone }: { taller: Taller; level: string;
       <div className="relative flex items-center justify-between gap-4 p-5 pt-3">
         <div className="min-w-0">
           <p className="truncate font-bold">{name}</p>
-          <p className="text-xs text-white/60">+51 {fmtPhone(phone)}</p>
+          <p className="text-xs text-white/60">{age} años · +51 {fmtPhone(phone)}</p>
         </div>
         <div className="text-right">
           <p className="text-[10px] font-semibold tracking-[.16em] text-white/60">MENSUAL</p>

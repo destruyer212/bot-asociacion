@@ -87,7 +87,7 @@ const infoList = (body = "¿Tienes alguna duda? 🤔 Elige una opción o escríb
     { id: "info:precio", title: "💰 Precio y qué incluye", description: `${monthly()} · certificado, asesoría y PDF` },
     { id: "info:pago", title: "💜 Pago con Yape", description: `Yapea tu primer mes al ${fmtPhone(ORG.yape)}` },
     { id: "info:ubicacion", title: "📍 Ubicación", description: "Callao – Lima, cerca al Mercado Santa Rosa" },
-    { id: "info:requisitos", title: "🙋 Requisitos y edad", description: "Sin experiencia previa; trae tus materiales" },
+    { id: "info:requisitos", title: "🙋 Requisitos y edad", description: "Desde los 12 años; trae tus materiales" },
     { id: "info:certificado", title: "🎓 Certificado", description: "Certificado de participación" },
     { id: "info:mias", title: "📝 Mis inscripciones", description: "Revisa los talleres que separaste" },
     { id: "info:asesor", title: "💬 Hablar con un asesor", description: "Te responde una persona del equipo" },
@@ -107,7 +107,7 @@ function welcome(wa: string): BotReply[] {
     },
     inscribir(
       wa,
-      `🔥 *Solo ${monthly()}* · cada alumno trae sus materiales\n📅 Inicio de clases: *${fmtStart(first.start, { weekday: false })}*\n⏰ Horario: ${ORG.hours}\n📈 Básico, intermedio y avanzado: ${ORG.levelMonths} meses cada nivel\n🎓 Incluye certificado de participación\n\nElige tu taller y separa tu cupo aquí 👇`,
+      `🔥 *Solo ${monthly()}* · cada alumno trae sus materiales\n🙋 Para alumnos desde los *12 años*\n📅 Inicio de clases: *${fmtStart(first.start, { weekday: false })}*\n⏰ Horario: ${ORG.hours}\n📈 Básico, intermedio y avanzado: ${ORG.levelMonths} meses cada nivel\n🎓 Incluye certificado de participación\n\nElige tu taller y separa tu cupo aquí 👇`,
     ),
   ];
 }
@@ -145,7 +145,7 @@ const ANSWERS = {
   requisitos: (wa: string) =>
     inscribir(
       wa,
-      `🙋 *¡No hay límite de edad!*\n\nNo necesitas tener conocimiento previo: empiezas en el nivel básico y avanzas a intermedio y avanzado 💪\n\n🧰 Cada alumno debe traer sus propios materiales; el Patronato no los proporciona.`,
+      `🙋 *Inscripciones desde los 12 años*\n\nTe pediremos la edad al inscribirte. No necesitas experiencia previa: empiezas en el nivel básico y avanzas a intermedio y avanzado 💪\n\n🧰 Cada alumno debe traer sus propios materiales; el Patronato no los proporciona.`,
     ),
   materiales: (wa: string) =>
     inscribir(wa, "🧰 *Materiales para las clases*\n\nCada alumno debe traer sus propios materiales. El Patronato no los proporciona. Si necesitas la lista para un taller específico, escribe *asesor* y el equipo te orientará."),
@@ -274,7 +274,7 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
     case "devolucion":
       return reply([ANSWERS[key]()]);
     case "inscribir":
-      return reply([inscribir(wa, "¡Buenísimo! 🙌 Elige tu taller, tu nivel y separa tu cupo aquí 👇\n\nTe toma menos de un minuto.")]);
+      return reply([inscribir(wa, "¡Buenísimo! 🙌 Elige tu taller y tu nivel. Te pediremos nombre, edad (mínimo 12 años) y celular para separar tu cupo aquí 👇")]);
     case "resena":
       return reply([reviewAsk()]);
     case "gracias":
@@ -324,7 +324,7 @@ function intent(t: string) {
   if (has(t, /resena|opinion|calific|estrellas|comentario en google/) && aboutPatronato) return "resena";
   if (has(t, /certific|diploma|constancia/) && aboutPatronato) return "certificado";
   if (has(t, /material|herramienta|insumo/)) return "materiales";
-  if (has(t, /edad|requisit|experiencia|conocimiento|principiante|desde cero/) && aboutPatronato) return "requisitos";
+  if (has(t, /edad|cuantos anos|desde que edad|a partir de que edad/) || (has(t, /requisit|experiencia|conocimiento|principiante|desde cero/) && aboutPatronato)) return "requisitos";
   if (/^(ubicacion|direccion|donde quedan|donde estan|donde se ubican|donde es|como llego)$/.test(t) || (aboutPatronato && has(t, /donde|direccion|ubica|llegar|mapa|queda|local\b/))) return "ubicacion";
   if (/^(yape|pago|pagar|como pago|donde pago|formas de pago|numero de yape)$/.test(t) || (aboutPatronato && has(t, /yape|yapear|yapeo|plin|pago|pagar|pague|deposit|transfer/))) return "pago";
   if (/^(duracion|cuanto dura|cuantos meses|cuantas clases|clases al mes)$/.test(t) || (aboutPatronato && has(t, /cuanto dura|duracion|cuantos meses|cuantas clases|clases al mes|niveles?\b/))) return "duracion";
@@ -377,14 +377,14 @@ async function myEnrollments(wa: string): Promise<BotReply[]> {
   ];
 }
 
-export function enrolledReplies(e: Pick<PatEnrollment, "code" | "name" | "tallerId" | "level">): BotReply[] {
+export function enrolledReplies(e: Pick<PatEnrollment, "code" | "name" | "age" | "tallerId" | "level">): BotReply[] {
   const t = tallerById(e.tallerId)!;
   const first = e.name.split(/\s+/)[0];
   return [
     {
       kind: "buttons",
       body:
-        `📝 *¡Cupo separado, ${first}!*\n\n${t.emoji} *${t.name}* · nivel ${e.level.toLowerCase()}\n🗓️ ${t.days} · inicia el *${fmtStart(t.start)}*\n⏰ ${ORG.hours}\n📍 ${ORG.address}\n🎟️ Código: *${e.code}*\n\n` +
+        `📝 *¡Cupo separado, ${first}!*\n\n${t.emoji} *${t.name}* · nivel ${e.level.toLowerCase()}${e.age ? ` · ${e.age} años` : ""}\n🗓️ ${t.days} · inicia el *${fmtStart(t.start)}*\n⏰ ${ORG.hours}\n📍 ${ORG.address}\n🎟️ Código: *${e.code}*\n\n` +
         `💜 *Asegura tu cupo yapeando tu primer mes (${money(ORG.price)}) al ${fmtPhone(ORG.yape)}* y mándanos por aquí la captura del pago 📸\n\n¿Nos confirmas que vas a asistir?`,
       buttons: [
         { id: `ok:${e.code}`, title: "✅ Sí, asistiré" },

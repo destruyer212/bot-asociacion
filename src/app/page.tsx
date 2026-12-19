@@ -167,7 +167,7 @@ async function Enrollments() {
                     {r.name} <span className="font-normal text-[#55627a]">· {fmtPhone(r.phone)}</span>
                   </p>
                   <p className="truncate text-xs text-[#55627a]">
-                    {t?.name ?? r.tallerId} · {r.level} · <span className="font-mono">{r.code}</span>
+                    {t?.name ?? r.tallerId} · {r.level} · {r.age === null ? "Edad pendiente" : `${r.age} años`} · <span className="font-mono">{r.code}</span>
                   </p>
                 </div>
                 <div className="text-right">

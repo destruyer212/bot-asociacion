@@ -30,6 +30,8 @@ export const patEnrollments = sqliteTable(
     name: text("name").notNull(),
     /** Celular de 9 dígitos */
     phone: text("phone").notNull(),
+    /** Edad declarada al inscribirse; las inscripciones anteriores quedan sin dato */
+    age: integer("age"),
     level: text("level").notNull().default("Básico"),
     /** pre = separó cupo por la web · confirmada = dijo que asiste · cancelada */
     status: text("status", { enum: ["pre", "confirmada", "cancelada"] }).notNull().default("pre"),

@@ -14,6 +14,7 @@ const schema = z.object({
   tallerId: z.string().max(40),
   level: z.enum(ORG.levels),
   name: z.string().trim().min(3).max(60),
+  age: z.number().int().min(12).max(120),
   phone: z.string().max(20).optional(),
   accept: z.literal(true),
   /** trampa para bots: los humanos no lo ven */
@@ -29,7 +30,7 @@ const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) 
 
 export async function enroll(raw: z.input<typeof schema>): Promise<EnrollResult> {
   const p = schema.safeParse(raw);
-  if (!p.success) return { ok: false, error: "Revisa tus datos y acepta las condiciones 🙏" };
+  if (!p.success) return { ok: false, error: "Revisa tus datos. La edad mínima es 12 años 🙏" };
   const input = p.data;
   const taller = tallerById(input.tallerId);
   if (!taller) return { ok: false, error: "Ese taller ya no está disponible" };
@@ -49,12 +50,12 @@ export async function enroll(raw: z.input<typeof schema>): Promise<EnrollResult>
   });
   let code = prev?.code ?? "";
   if (prev) {
-    await db.update(patEnrollments).set({ name, level: input.level }).where(eq(patEnrollments.id, prev.id));
+    await db.update(patEnrollments).set({ name, age: input.age, level: input.level }).where(eq(patEnrollments.id, prev.id));
   } else {
     for (let i = 0; i < 5 && !code; i++) {
       const c = newCode();
       try {
-        await db.insert(patEnrollments).values({ code: c, tallerId: taller.id, name, phone, level: input.level, source: wa ? "whatsapp" : "web" });
+        await db.insert(patEnrollments).values({ code: c, tallerId: taller.id, name, phone, age: input.age, level: input.level, source: wa ? "whatsapp" : "web" });
         code = c;
       } catch {
         /* código repetido: se intenta con otro */
@@ -65,7 +66,7 @@ export async function enroll(raw: z.input<typeof schema>): Promise<EnrollResult>
 
   // Confirmación al chat de WhatsApp de esa persona
   if (wa) {
-    const replies = enrolledReplies({ code, name, tallerId: taller.id, level: input.level });
+    const replies = enrolledReplies({ code, name, age: input.age, tallerId: taller.id, level: input.level });
     if (wa === PAT_SIM) await pushPat(wa, replies);
     else after(() => pushPat(wa, replies));
   }
