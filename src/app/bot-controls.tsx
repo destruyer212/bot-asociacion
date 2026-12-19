@@ -9,12 +9,12 @@ type Result = { ok: boolean; error?: string };
 const fail = (): Result => ({ ok: false, error: "Error de conexión" });
 
 /** Interruptor general: apaga el bot en todos los chats */
-export function GlobalPauseButton({ paused }: { paused: boolean }) {
+export function GlobalPauseButton({ paused, full = false }: { paused: boolean; full?: boolean }) {
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const router = useRouter();
   return (
-    <div className="text-right">
+    <div className={full ? "w-full [&>button]:w-full [&>button]:justify-center" : ""}>
       <button
         disabled={pending}
         onClick={() => {
@@ -35,7 +35,7 @@ export function GlobalPauseButton({ paused }: { paused: boolean }) {
         {pending ? <Loader2 className="size-4 animate-spin" /> : paused ? <CirclePlay className="size-4" /> : <CirclePause className="size-4" />}
         {paused ? "Prender bot en todos los chats" : "Apagar bot en todos los chats"}
       </button>
-      {error && <p className="mt-1 text-xs text-red-300">{error}</p>}
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
   );
 }
@@ -88,22 +88,23 @@ export function PausePhoneForm() {
       router.refresh();
     });
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-2">
       <input
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         inputMode="tel"
         placeholder="Celular, ej. 987654321"
-        className="w-48 rounded-xl bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/40 ring-1 ring-white/15 outline-none focus:ring-[var(--pat-gold)]"
+        className="w-full rounded-xl bg-[#f3f5f9] px-3 py-2.5 text-base ring-1 ring-[#dfe4ec] outline-none focus:ring-2 focus:ring-[var(--pat-navy)] sm:text-sm"
       />
-      <button disabled={pending || !phone.trim()} onClick={() => run(true)} className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold ring-1 ring-white/15 hover:bg-white/20 disabled:opacity-50">
-        Apagar en ese chat
-      </button>
-      <button disabled={pending || !phone.trim()} onClick={() => run(false)} className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold ring-1 ring-white/15 hover:bg-white/20 disabled:opacity-50">
-        Prender en ese chat
-      </button>
-      {pending && <Loader2 className="size-4 animate-spin" />}
-      {msg && <span className="text-xs text-white/70">{msg}</span>}
+      <div className="grid grid-cols-2 gap-2">
+        <button disabled={pending || !phone.trim()} onClick={() => run(true)} className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-50">
+          Apagar bot
+        </button>
+        <button disabled={pending || !phone.trim()} onClick={() => run(false)} className="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 disabled:opacity-50">
+          Prender bot
+        </button>
+      </div>
+      {(pending || msg) && <p className="flex items-center gap-2 text-xs text-[#55627a]">{pending && <Loader2 className="size-3 animate-spin" />}{msg}</p>}
     </div>
   );
 }

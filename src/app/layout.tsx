@@ -10,10 +10,11 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: { default: "Asociación Privada de Patronato", template: "%s · Patronato" },
   description: "Talleres a bajo costo: manicurista, lashista, caritas pintadas, maquillaje y trenzas africanas. Callao – Lima.",
-  icons: { icon: "/img/escudo.jpg", apple: "/img/escudo.jpg" },
+  // Íconos: src/app/icon.tsx y apple-icon.tsx. Instalable en el iPhone como app a pantalla completa.
+  appleWebApp: { capable: true, title: "Patronato", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { themeColor: "#03234d" };
+export const viewport: Viewport = { themeColor: "#03234d", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
