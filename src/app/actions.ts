@@ -74,8 +74,8 @@ export async function approveEnrollment(id: string) {
 
   const taller = tallerById(row.tallerId);
   try {
-    await pushPat(`51${row.phone}`, [{ kind: "text", body: `✅ *¡Inscripción aprobada, ${row.name.split(/\s+/)[0]}!*\n\nVerificamos tu pago para *${taller?.name ?? "tu taller"}*. Tu código es *${row.code}*. ¡Te esperamos! 💛` }]);
-    return { ok: true, notified: true };
+    const notified = await pushPat(`51${row.phone}`, [{ kind: "text", body: `✅ *¡Inscripción aprobada, ${row.name.split(/\s+/)[0]}!*\n\nVerificamos tu pago para *${taller?.name ?? "tu taller"}*. Tu código es *${row.code}*. ¡Te esperamos! 💛` }]);
+    return { ok: true, notified };
   } catch (error) {
     console.error("[inscripción] aprobada, pero no se pudo avisar por WhatsApp", error);
     return { ok: true, notified: false };

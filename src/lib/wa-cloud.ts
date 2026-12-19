@@ -49,15 +49,20 @@ function payload(to: string, r: BotReply) {
 
 /** Envía por la API oficial de WhatsApp Business. En orden, uno por uno. */
 export async function sendVia(phoneNumberId: string | null | undefined, token: string, to: string, replies: BotReply[]) {
-  if (!phoneNumberId || !token) return;
+  if (!phoneNumberId || !token) return false;
+  let delivered = true;
   for (const r of replies) {
     const res = await fetch(`${GRAPH}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify(payload(to, r)),
     });
-    if (!res.ok) console.error("[whatsapp] envío falló", res.status, await res.text().catch(() => ""));
+    if (!res.ok) {
+      delivered = false;
+      console.error("[whatsapp] envío falló", res.status, await res.text().catch(() => ""));
+    }
   }
+  return delivered;
 }
 
 /** Verifica que el webhook venga de Meta (cabecera X-Hub-Signature-256). */

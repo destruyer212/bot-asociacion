@@ -407,12 +407,12 @@ export async function pushPat(wa: string, replies: BotReply[], now = Date.now())
     const { state } = await load(wa);
     state.outbox = [...(state.outbox ?? []), ...replies];
     await save(wa, state, now);
-    return;
+    return true;
   }
   // WhatsApp vinculado con Baileys (QR) o, si no, la API oficial de Meta
-  if (gatewayEnabled() && (await gatewaySend(wa, replies))) return;
+  if (gatewayEnabled() && (await gatewaySend(wa, replies))) return true;
   const { phoneId, token } = waConfig();
-  await sendVia(phoneId, token, wa, replies);
+  return sendVia(phoneId, token, wa, replies);
 }
 
 export async function takePatOutbox(wa: string, now = Date.now()) {
