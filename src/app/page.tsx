@@ -3,11 +3,12 @@
 import type { Metadata } from "next";
 import { desc, eq } from "drizzle-orm";
 import { io } from "next/cache";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Activity, ArrowUpRight, Clock3, MessageCircle, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { db } from "@/db";
 import { patEnrollments, patSessions } from "@/db/schema";
-import { isAdmin } from "@/lib/admin";
+import { adminHostAllowed, isAdmin } from "@/lib/admin";
 import { nowMs } from "@/lib/time";
 import { PAT_SIM } from "@/lib/bot";
 import { fmtPhone, ORG, tallerById, TALLERES } from "@/lib/info";
@@ -29,6 +30,7 @@ export default function Home() {
 
 /** El panel solo lo ve quien entró con la clave (en tu PC queda abierto) */
 async function Gate() {
+  if (!(await adminHostAllowed())) redirect("/inscripcion");
   return (await isAdmin()) ? <Panel /> : <LoginForm />;
 }
 

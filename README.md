@@ -50,3 +50,5 @@ Ver `.env.example`. `.env.local` ya viene generado para tu PC.
 El repositorio contiene `Dockerfile` y `compose.yaml`. En Coolify, crea una **Application** desde este repositorio GitHub con estrategia **Docker Compose** y archivo `compose.yaml`. La web escucha en el puerto interno **3100** y, en la prueba privada, se publica únicamente en la IP Tailscale del servidor, puerto **18110**. El conector `wa` escucha internamente en **4010** y no publica ese puerto.
 
 Configura `APP_URL`, `SESSION_SECRET`, `ADMIN_PASSWORD` y `WA_GATEWAY_SECRET` en el recurso de Coolify. Para la prueba privada, `APP_URL=http://100.65.154.116:18110`. Tras el primer despliegue, ejecuta una sola vez `pnpm db:push` dentro del contenedor `web` para crear las tablas. El volumen `patronato_data` guarda `patronato.db` y `wa-patronato-auth.db`; inclúyelo en el respaldo. Vincula WhatsApp desde el QR del panel cuando se decida pasar el conector al servidor.
+
+Al publicar una URL HTTPS, la raíz pública redirige a `/inscripcion` y las acciones del panel rechazan ese host. El panel sigue disponible por la IP privada de Tailscale, protegido por `ADMIN_PASSWORD`.

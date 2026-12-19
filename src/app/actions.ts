@@ -9,16 +9,19 @@ import { PAT_SIM, resetPat, runPatBot, takePatOutbox } from "@/lib/bot";
 /* Simulador del chat del Patronato: conversa como si fuera un número de WhatsApp de prueba. */
 
 export async function simulate(input: BotInput) {
+  if (!(await isAdmin())) throw new Error("No autorizado");
   const text = input.text?.slice(0, 500);
   const choiceId = input.choiceId?.slice(0, 80);
   return runPatBot(PAT_SIM, { text, choiceId });
 }
 
 export async function resetSimulator(withEnrollments = false) {
+  if (!(await isAdmin())) throw new Error("No autorizado");
   await resetPat(PAT_SIM, withEnrollments === true);
 }
 
 export async function pullOutbox() {
+  if (!(await isAdmin())) throw new Error("No autorizado");
   return takePatOutbox(PAT_SIM);
 }
 
