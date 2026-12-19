@@ -1,0 +1,7 @@
+# Proyecto independiente (no es parte del proyecto de la barbería)
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+  esbuild: true
+  baileys: false
+  protobufjs: false

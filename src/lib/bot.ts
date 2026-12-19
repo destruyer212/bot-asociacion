@@ -1,0 +1,435 @@
+import "server-only";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { db } from "@/db";
+import { patEnrollments, patSessions, type PatEnrollment } from "@/db/schema";
+import { bookingToken } from "./link-token";
+import { sendVia } from "./wa-cloud";
+import { gatewayEnabled, gatewaySend } from "./gateway";
+import type { BotInput, BotReply } from "./types";
+import { fmtPhone, fmtStart, levelsPath, money, monthly, norm, ORG, perClass, tallerById, TALLERES, type Taller } from "./info";
+
+/* ─────────────────────────────────────────────────────────────
+   Bot de WhatsApp de la Asociación Privada de Patronato.
+   Saluda con la foto del banner y un
+   botón «Inscribirme» que abre la página de inscripción con su número ya
+   firmado. Responde solo lo típico (precio, días, dirección, certificado…)
+   y pasa a una persona cuando se lo piden.
+   ───────────────────────────────────────────────────────────── */
+
+export const PAT_SIM = "51900000001";
+/** Firma de los links de inscripción */
+export const PAT_KEY = "patronato";
+
+type State = {
+  greeted?: boolean;
+  /** Cuándo recibió el saludo completo (banner + link). Solo se envía en el primer contacto. */
+  welcomedAt?: number;
+  /** Mensajes seguidos que el bot no entendió (al 2.º pasa a un asesor) */
+  misses?: number;
+  missAt?: number;
+  handoffReason?: string;
+  handoffAt?: number;
+  outbox?: BotReply[];
+};
+
+const HOUR = 3600_000;
+
+/** Dirección pública de esta web (APP_URL), ej. https://inscripciones.patronato.pe */
+function origin() {
+  return (process.env.APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
+}
+
+const baseUrl = origin;
+
+export function enrollUrl(wa: string, extra = "") {
+  return `${baseUrl()}/inscripcion?t=${bookingToken(PAT_KEY, wa)}${extra}`;
+}
+
+export const waConfig = () => ({ phoneId: process.env.WA_PHONE_ID ?? "", token: process.env.WA_ACCESS_TOKEN ?? "" });
+
+/* ───────── sesión ───────── */
+
+async function load(wa: string) {
+  const row = await db.query.patSessions.findFirst({ where: eq(patSessions.phone, wa) });
+  return { state: (row?.state ?? {}) as State, humanUntil: row?.humanUntil?.getTime() ?? 0, exists: !!row };
+}
+
+async function save(wa: string, state: State, now: number, humanUntil?: number | null) {
+  const set = { state, updatedAt: new Date(now), ...(humanUntil !== undefined ? { humanUntil: humanUntil ? new Date(humanUntil) : null } : {}) };
+  await db
+    .insert(patSessions)
+    .values({ phone: wa, ...set })
+    .onConflictDoUpdate({ target: patSessions.phone, set });
+}
+
+/* ───────── respuestas ───────── */
+
+const short = (t: Taller) => t.name.replace(/ profesional$/i, "");
+const startShort = (t: Taller) => fmtStart(t.start, { weekday: false }).replace(/ de (\w{3})\w*/, " $1");
+const firstStart = () => [...TALLERES].sort((a, b) => a.start.localeCompare(b.start))[0]!;
+
+function inscribir(wa: string, body: string, taller?: Taller): BotReply {
+  return {
+    kind: "cta",
+    body,
+    button: "Inscribirme",
+    url: enrollUrl(wa, taller ? `&taller=${taller.id}` : ""),
+    footer: "Escribe «menú» para ver más opciones",
+  };
+}
+
+const infoList = (body = "¿Tienes alguna duda? 🤔 Elige una opción o escríbeme tu pregunta."): BotReply => ({
+  kind: "list",
+  body,
+  button: "Ver más info",
+  rows: [
+    { id: "info:talleres", title: "📚 Talleres y días", description: "Qué aprenderás y cuándo empieza cada uno" },
+    { id: "info:precio", title: "💰 Precio y qué incluye", description: `${monthly()} · certificado, asesoría y PDF` },
+    { id: "info:pago", title: "💜 Pago con Yape", description: `Yapea tu primer mes al ${fmtPhone(ORG.yape)}` },
+    { id: "info:ubicacion", title: "📍 Ubicación", description: "Callao – Lima, cerca al Mercado Santa Rosa" },
+    { id: "info:requisitos", title: "🙋 Requisitos y edad", description: "No necesitas experiencia previa" },
+    { id: "info:certificado", title: "🎓 Certificado", description: "Certificado de participación" },
+    { id: "info:mias", title: "📝 Mis inscripciones", description: "Revisa los talleres que separaste" },
+    { id: "info:asesor", title: "💬 Hablar con un asesor", description: "Te responde una persona del equipo" },
+  ],
+});
+
+function welcome(wa: string): BotReply[] {
+  const first = firstStart();
+  return [
+    {
+      kind: "image",
+      url: `${origin()}/img/banner.jpg`,
+      body:
+        `¡Hola! 👋 Bienvenid@ a la *${ORG.name}* 💛\n\n` +
+        `Este verano te traemos talleres a bajo costo para que puedas *aprender y emprender* 🚀\n\n` +
+        TALLERES.map((t) => `${t.emoji} ${t.name}`).join("\n"),
+    },
+    inscribir(
+      wa,
+      `🔥 *Solo ${monthly()}* · ¡desde ${money(ORG.price / 8)} la clase!\n📅 Inicio de clases: *${fmtStart(first.start, { weekday: false })}*\n⏰ Horario: ${ORG.hours}\n📈 Básico, intermedio y avanzado: ${ORG.levelMonths} meses cada nivel\n🎓 Incluye certificado de participación\n\nElige tu taller y separa tu cupo aquí 👇`,
+    ),
+  ];
+}
+
+function talleresList(body = "Estos son nuestros talleres de verano 👇 Toca uno para ver el detalle."): BotReply {
+  return {
+    kind: "list",
+    body,
+    button: "Ver talleres",
+    rows: TALLERES.map((t) => ({ id: `t:${t.id}`, title: `${t.emoji} ${short(t)}`, description: `${t.days} · inicia el ${startShort(t)}` })),
+  };
+}
+
+function tallerDetail(wa: string, t: Taller): BotReply {
+  return inscribir(
+    wa,
+    `${t.emoji} *${t.name}*\n\n${t.blurb}\n\n💰 *Solo ${monthly()}* · ${t.perMonth} clases (¡sale a ${perClass(t)} la clase!)\n🗓️ ${t.days} · ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses: básico → intermedio → avanzado\n\n🎓 Incluye certificado, asesoría constante y PDF impreso.`,
+    t,
+  );
+}
+
+const ANSWERS = {
+  precio: (wa: string) =>
+    inscribir(
+      wa,
+      `💰 *Solo ${monthly()}*\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n💅 En manicurista ¡te sale a *${perClass(TALLERES.find((x) => x.perMonth === 8) ?? TALLERES[0]!)} la clase*!\n\n🔴 Incluye:\n${ORG.includes.map((i) => `↪ ${i}`).join("\n")}\n\n📈 ${levelsPath()}. Cursos 100 % prácticos y teóricos, de la mano de profesionales.\n\n💜 Separas tu cupo yapeando tu primer mes al *${fmtPhone(ORG.yape)}*\n\n⚠️ ${ORG.policy}`,
+    ),
+  horario: (wa: string) =>
+    inscribir(
+      wa,
+      `🗓️ *Días e inicio de clases*\n\n${TALLERES.map((t) => `${t.emoji} ${short(t)}: ${t.days.toLowerCase()} (${t.perMonth} clases al mes), desde el ${startShort(t)}`).join("\n")}\n\n⏰ Todas las clases son de *${ORG.hours}*\n📈 Cada nivel dura *${ORG.levelMonths} meses*: básico → intermedio → avanzado`,
+    ),
+  certificado: (wa: string) =>
+    inscribir(wa, `🎓 ¡Sí! Al terminar recibes tu *certificado de participación* de la ${ORG.name}.\n\nAdemás incluye *asesoría constante* y *PDF impreso* 📘`),
+  requisitos: (wa: string) =>
+    inscribir(
+      wa,
+      `🙋 *¡No hay límite de edad!*\n\nNo necesitas tener conocimiento previo: empiezas en el nivel básico y avanzas a intermedio y avanzado 💪\n\nSolo trae muchas ganas de aprender ✨`,
+    ),
+  ubicacion: (): BotReply => ({
+    kind: "buttons",
+    body: `📍 *Nos encontramos en:*\n${ORG.address}\n(Referencia: ${ORG.reference.charAt(0).toLowerCase() + ORG.reference.slice(1)})\n\n🗺️ Cómo llegar: ${ORG.maps}\n\n⏰ Clases de ${ORG.hours}`,
+    buttons: [
+      { id: "insc", title: "📝 Inscribirme" },
+      { id: "info:talleres", title: "📚 Ver talleres" },
+      { id: "info:asesor", title: "💬 Hablar con asesor" },
+    ],
+  }),
+  pago: (): BotReply => ({
+    kind: "buttons",
+    body: `💜 *Paga tu matrícula por Yape*\n\n📲 Número: *${fmtPhone(ORG.yape)}*\n💰 Monto: *${money(ORG.price)}* (mensualidad)\n\nPara separar tu cupo yapea tu *primer mes*. Cuando yapees, mándanos por aquí la *captura del pago* 📸 con tu nombre y el taller, y te confirmamos tu cupo ✅\n\nTambién puedes pagar directamente en el local.`,
+    buttons: [
+      { id: "insc", title: "📝 Inscribirme" },
+      { id: "info:asesor", title: "💬 Hablar con asesor" },
+    ],
+  }),
+  devolucion: (): BotReply => ({
+    kind: "buttons",
+    body: `⚠️ Importante: ${ORG.policy}\n\nSi tienes alguna duda antes de separar tu cupo, con gusto te ayudamos 💛`,
+    buttons: [
+      { id: "insc", title: "📝 Inscribirme" },
+      { id: "info:asesor", title: "💬 Hablar con asesor" },
+    ],
+  }),
+};
+
+/* ───────── motor ───────── */
+
+const has = (t: string, re: RegExp) => re.test(t);
+
+export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now()): Promise<BotReply[]> {
+  const wa = fromRaw.replace(/\D/g, "");
+  const { state, humanUntil } = await load(wa);
+  const t = norm(input.text ?? "");
+  const choice = input.choiceId ?? "";
+  /** Solo «menú» reactiva al bot si está en pausa (un «hola» en medio de una conversación con una persona no) */
+  const wantsMenu = /^(menu|inicio)$/.test(t);
+
+  // Pausa (lo atiende una persona): el bot calla. Solo «menú» o confirmar asistencia pasan.
+  if (humanUntil > now && !wantsMenu && choice !== "human:takeover" && !choice.startsWith("ok:")) return [];
+
+  const first = !state.greeted;
+  state.greeted = true;
+  /** Guarda la sesión y responde. El saludo de primer contacto va dentro del primer mensaje, no aparte. */
+  const reply = async (r: BotReply[], human?: number | null, missed = false) => {
+    if (!missed) state.misses = 0;
+    if (wantsMenu) {
+      delete state.handoffReason;
+      delete state.handoffAt;
+    }
+    await save(wa, state, now, human === undefined ? (wantsMenu ? null : undefined) : human);
+    const [head, ...rest] = r;
+    if (first && head && head.kind !== "image" && !head.body.startsWith("¡Hola")) return [{ ...head, body: `¡Hola! 👋 Gracias por escribir a la *${ORG.name}* 💛\n\n${head.body}` }, ...rest];
+    return r;
+  };
+  const handoff = (body: string, hours = 2, reason = "Consulta para el equipo") => {
+    state.handoffReason = reason;
+    state.handoffAt = now;
+    return reply([{ kind: "text", body }], now + hours * HOUR);
+  };
+
+  // Alguien del equipo contestó a mano desde el celular: el bot se hace a un lado 2 horas
+  if (choice === "human:takeover") {
+    delete state.handoffReason;
+    delete state.handoffAt;
+    await save(wa, state, now, now + 2 * HOUR);
+    return [];
+  }
+
+  // Una imagen no prueba por sí sola que se pagó: la revisa una persona.
+  if (choice === "media:image") return handoff("Recibimos tu imagen. Si es un comprobante de pago, una persona del equipo debe revisarlo antes de confirmar tu matrícula. Gracias por esperar 💛", 12, "Imagen por revisar");
+  if (choice === "media:audio") return handoff("Recibimos tu audio, pero el bot no puede escucharlo. Una persona del equipo podrá revisarlo; si prefieres una respuesta automática, escribe *menú* y luego tu consulta 💛", 2, "Audio por revisar");
+  if (choice === "media:attachment") return handoff("Recibimos tu archivo. Una persona del equipo debe revisarlo antes de confirmar cualquier dato o pago 💛", 12, "Archivo por revisar");
+
+  // Botones de los mensajes
+  if (choice.startsWith("ok:")) return reply(await confirmAttendance(wa, choice.slice(3)));
+  if (choice.startsWith("t:")) {
+    const tl = tallerById(choice.slice(2));
+    return reply(tl ? [tallerDetail(wa, tl)] : [talleresList()]);
+  }
+  const key = choice === "insc" ? "inscribir" : choice.startsWith("info:") ? choice.slice(5) : intent(t);
+
+  // Ya está inscrita: sus dudas las ve una persona (no más menús ni links)
+  if (!choice && t && !wantsMenu && key !== "gracias" && key !== "mias") {
+    const enr = await activeEnrollment(wa);
+    if (enr) {
+      const tl = tallerById(enr.tallerId);
+      return handoff(
+        `¡Bienvenid@ de nuevo, ${enr.name.split(/\s+/)[0]}! 👋 ¿Cómo estás? Ya tienes tu cupo en ${tl?.emoji ?? "📘"} *${tl?.name ?? "tu taller"}*` +
+          `${tl ? ` (inicia el ${fmtStart(tl.start)})` : ""} · código *${enr.code}*.\n\n` +
+          `Dejamos este chat para que una persona del equipo pueda revisar tu consulta 💛`,
+        12,
+        "Alumna inscrita con consulta",
+      );
+    }
+  }
+
+  switch (key) {
+    case "asesor":
+      return handoff("Listo 🙌 Dejo este chat para que una persona del equipo pueda atenderte.\n\nSi quieres volver a las opciones automáticas, escribe *menú*.", 2, "Pidió hablar con asesor");
+    case "retirado":
+      return reply([talleresList(`🙏 Por ahora *ya no dictamos el taller de panadería*.\n\nPero este verano tenemos estos talleres para que aprendas y emprendas 👇`)]);
+    case "mias":
+      return reply(await myEnrollments(wa));
+    case "talleres":
+      return reply([talleresList()]);
+    case "duracion":
+      return reply([
+        inscribir(
+          wa,
+          `📈 *¿Cuánto dura?*\n\nCada nivel dura *${ORG.levelMonths} meses*:\n🟢 Básico · ${ORG.levelMonths} meses\n🟡 Intermedio · ${ORG.levelMonths} meses\n🔴 Avanzado · ${ORG.levelMonths} meses\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n💰 Todo a *${monthly()}*. Empiezas desde cero y vas subiendo de nivel 💪`,
+        ),
+      ]);
+    case "precio":
+    case "horario":
+    case "certificado":
+    case "requisitos":
+      return reply([ANSWERS[key](wa)]);
+    case "ubicacion":
+    case "pago":
+    case "devolucion":
+      return reply([ANSWERS[key]()]);
+    case "inscribir":
+      return reply([inscribir(wa, "¡Buenísimo! 🙌 Elige tu taller, tu nivel y separa tu cupo aquí 👇\n\nTe toma menos de un minuto.")]);
+    case "resena":
+      return reply([reviewAsk()]);
+    case "gracias":
+      return reply([{ kind: "text", body: "¡Con gusto! 💛 Cualquier duda, aquí estamos." }]);
+    case "menu":
+      return reply([infoList("¿En qué te ayudo? 👇")]);
+    case "saludo":
+      // Banner solo para una persona nueva; al volver recibe un saludo corto.
+      if (first) {
+        state.welcomedAt = now;
+        return reply(welcome(wa));
+      }
+      return reply([infoList("¡Hola, bienvenid@ de nuevo! 👋 ¿Cómo estás? ¿En qué te ayudo hoy?")]);
+  }
+
+  // ¿Nombró un taller?
+  const tl = TALLERES.find((x) => x.match.test(t));
+  if (tl) return reply([tallerDetail(wa, tl)]);
+
+  // Fuera de los temas conocidos: no inventa información ni muestra una oferta como respuesta.
+  state.misses = state.missAt && now - state.missAt < 30 * 60_000 ? (state.misses ?? 0) + 1 : 1;
+  state.missAt = now;
+  if (state.misses >= 2) {
+    state.misses = 0;
+    return handoff("No tengo una respuesta segura para eso. Dejo este chat para que una persona del equipo pueda revisarlo. Si quieres volver al menú automático, escribe *menú*.", 2, "Pregunta no entendida");
+  }
+  return reply([infoList("Solo puedo ayudarte con los talleres, inscripciones, pagos y ubicación del Patronato. Elige una opción o escribe *asesor* para hablar con una persona.")], undefined, true);
+}
+
+/** Inscripción vigente de ese número (cupo separado o asistencia confirmada) */
+async function activeEnrollment(wa: string) {
+  if (!/^519\d{8}$/.test(wa)) return null;
+  return db.query.patEnrollments.findFirst({
+    where: and(eq(patEnrollments.phone, wa.slice(-9)), ne(patEnrollments.status, "cancelada")),
+    orderBy: desc(patEnrollments.createdAt),
+  });
+}
+
+function intent(t: string) {
+  if (!t) return "";
+  t = t.replace(/^(hola|ola|buenas|buenas tardes|buenas noches|buenos dias|hey|alo|holi|hello)\s+/, "").replace(/\s+por favor$/, "");
+  const aboutPatronato = has(t, /patronato|taller|curso|clase|inscrip|matricul|cupo|vacante|manicur|unas\b|lash|pestan|carita|maquill|trenz|yape|certific/);
+  if (has(t, /\b(asesor|asesora|humano|hablar con (una? )?persona|atencion humana)\b/) || /^(quiero|necesito) hablar con alguien$/.test(t)) return "asesor";
+  if (ORG.retired.test(t) && (aboutPatronato || /^(panaderia|pasteleria|reposteria|cocina|(hay|tienen|dictan|ensenan) (curso de |taller de )?(panaderia|pasteleria|reposteria|cocina))$/.test(t))) return "retirado";
+  if (has(t, /\bmis? (inscripcion|matricula|cupo)/)) return "mias";
+  if (has(t, /devol|reembols|devuelv|cambio de taller/) && aboutPatronato) return "devolucion";
+  if (has(t, /resena|opinion|calific|estrellas|comentario en google/) && aboutPatronato) return "resena";
+  if (has(t, /certific|diploma|constancia/) && aboutPatronato) return "certificado";
+  if (has(t, /edad|requisit|experiencia|conocimiento|principiante|desde cero/) && aboutPatronato) return "requisitos";
+  if (/^(ubicacion|direccion|donde quedan|donde estan|donde se ubican|donde es|como llego)$/.test(t) || (aboutPatronato && has(t, /donde|direccion|ubica|llegar|mapa|queda|local\b/))) return "ubicacion";
+  if (/^(yape|pago|pagar|como pago|donde pago|formas de pago|numero de yape)$/.test(t) || (aboutPatronato && has(t, /yape|yapear|yapeo|plin|pago|pagar|pague|deposit|transfer/))) return "pago";
+  if (/^(duracion|cuanto dura|cuantos meses|cuantas clases|clases al mes)$/.test(t) || (aboutPatronato && has(t, /cuanto dura|duracion|cuantos meses|cuantas clases|clases al mes|niveles?\b/))) return "duracion";
+  if (/^(precio|precios|costo|costos|cuanto cuesta|cuanto vale|mensualidad|cuanto es|que precio tienen)$/.test(t) || (aboutPatronato && has(t, /precio|costo|cuanto|cuesta|vale|soles|tarifa|mensualidad|mensual/))) return "precio";
+  if (/^(horario|horarios|que dias son|cuando empiezan|a que hora)$/.test(t) || (aboutPatronato && has(t, /horario|hora|dias?\b|cuando|inicio|inicia|empieza|comienza|fecha|turno/))) return "horario";
+  if (has(t, /inscrib|matricul|separar (un |mi )?cupo|vacante/) && aboutPatronato) return "inscribir";
+  if (TALLERES.some((x) => x.match.test(t))) return "";
+  if (has(t, /taller|curso|clase/) || /^(que ofrecen|que ensenan|que tienen)$/.test(t)) return "talleres";
+  if (/^(gracias|muchas gracias|ok|okey|listo|perfecto|genial|chevere|dale)$/.test(t)) return "gracias";
+  if (/^(menu|inicio|opciones|info|informacion)$/.test(t)) return "menu";
+  if (/^(hola|ola|buenas|buenas tardes|buenas noches|buenos dias|hey|alo|holi|hello)$/.test(t)) return "saludo";
+  return "";
+}
+
+/* ───────── reseñas ───────── */
+
+/** Pide la opinión real en Google: a todas por igual, sin premios ni pedir 5 estrellas (lo que Google prohíbe) */
+export function reviewAsk(name?: string): BotReply {
+  return {
+    kind: "cta",
+    body:
+      `${name ? `¡Hola, ${name.split(/\s+/)[0]}! 👋 ` : ""}Gracias por ser parte de los talleres de la *${ORG.name}* 💛\n\n` +
+      `¿Nos ayudas contando cómo te fue? Tu opinión en *Google* ayuda a que más personas se animen a aprender y emprender 🙏\n\n` +
+      `Te toma un minuto ⭐`,
+    button: "Dejar mi opinión",
+    url: ORG.review,
+    footer: "Puedes escribir lo que quieras, nos ayuda a mejorar",
+  };
+}
+
+/* ───────── inscripciones ───────── */
+
+async function myEnrollments(wa: string): Promise<BotReply[]> {
+  const rows = await db.query.patEnrollments.findMany({
+    where: and(eq(patEnrollments.phone, wa.slice(-9)), ne(patEnrollments.status, "cancelada")),
+    orderBy: desc(patEnrollments.createdAt),
+    limit: 5,
+  });
+  if (!rows.length) return [inscribir(wa, "Aún no tienes talleres separados con este número 📭\n\n¿Te inscribimos ahora?")];
+  return [
+    {
+      kind: "text",
+      body: `📝 *Tus inscripciones*\n\n${rows
+        .map((r) => {
+          const tl = tallerById(r.tallerId);
+          return `${tl?.emoji ?? "📘"} *${tl?.name ?? r.tallerId}* (${r.level})\n🗓️ ${tl?.days ?? ""} · desde el ${tl ? fmtStart(tl.start) : ""}\n🎟️ Código ${r.code} · ${r.status === "confirmada" ? "✅ asistencia confirmada" : "⏳ cupo separado"}`;
+        })
+        .join("\n\n")}`,
+    },
+  ];
+}
+
+export function enrolledReplies(e: Pick<PatEnrollment, "code" | "name" | "tallerId" | "level">): BotReply[] {
+  const t = tallerById(e.tallerId)!;
+  const first = e.name.split(/\s+/)[0];
+  return [
+    {
+      kind: "buttons",
+      body:
+        `📝 *¡Cupo separado, ${first}!*\n\n${t.emoji} *${t.name}* · nivel ${e.level.toLowerCase()}\n🗓️ ${t.days} · inicia el *${fmtStart(t.start)}*\n⏰ ${ORG.hours}\n📍 ${ORG.address}\n🎟️ Código: *${e.code}*\n\n` +
+        `💜 *Asegura tu cupo yapeando tu primer mes (${money(ORG.price)}) al ${fmtPhone(ORG.yape)}* y mándanos por aquí la captura del pago 📸\n\n¿Nos confirmas que vas a asistir?`,
+      buttons: [
+        { id: `ok:${e.code}`, title: "✅ Sí, asistiré" },
+        { id: "info:ubicacion", title: "📍 Cómo llegar" },
+        { id: "info:asesor", title: "💬 Hablar con asesor" },
+      ],
+    },
+  ];
+}
+
+async function confirmAttendance(wa: string, code: string): Promise<BotReply[]> {
+  const e = await db.query.patEnrollments.findFirst({ where: and(eq(patEnrollments.code, code), eq(patEnrollments.phone, wa.slice(-9))) });
+  if (!e || e.status === "cancelada") return [{ kind: "text", body: "No encuentro esa inscripción 🤔 Escribe *menú* para inscribirte." }];
+  if (e.status !== "confirmada") await db.update(patEnrollments).set({ status: "confirmada" }).where(eq(patEnrollments.id, e.id));
+  const t = tallerById(e.tallerId)!;
+  return [
+    {
+      kind: "text",
+      body: `¡Genial, ${e.name.split(/\s+/)[0]}! 🙌 Te esperamos el *${fmtStart(t.start)} a las 9:00 a. m.* 💛\n\nGuarda tu código *${e.code}*. ¡Nos vemos en clase! ✨`,
+    },
+  ];
+}
+
+/** Manda mensajes al chat de esa persona. En el simulador quedan en cola para la pantalla. */
+export async function pushPat(wa: string, replies: BotReply[], now = Date.now()) {
+  if (wa === PAT_SIM) {
+    const { state } = await load(wa);
+    state.outbox = [...(state.outbox ?? []), ...replies];
+    await save(wa, state, now);
+    return;
+  }
+  // WhatsApp vinculado con Baileys (QR) o, si no, la API oficial de Meta
+  if (gatewayEnabled() && (await gatewaySend(wa, replies))) return;
+  const { phoneId, token } = waConfig();
+  await sendVia(phoneId, token, wa, replies);
+}
+
+export async function takePatOutbox(wa: string, now = Date.now()) {
+  const { state } = await load(wa);
+  const out = state.outbox ?? [];
+  if (out.length) {
+    state.outbox = [];
+    await save(wa, state, now);
+  }
+  return out;
+}
+
+export async function resetPat(wa: string, withEnrollments = false) {
+  await db.delete(patSessions).where(eq(patSessions.phone, wa));
+  // Reiniciar el simulador a mano también borra sus inscripciones de prueba
+  if (withEnrollments && wa === PAT_SIM) await db.delete(patEnrollments).where(eq(patEnrollments.phone, PAT_SIM.slice(-9)));
+}
