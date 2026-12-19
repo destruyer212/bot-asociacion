@@ -20,13 +20,14 @@ const LEVELS = [
 const shortDate = (iso: string) =>
   new Date(`${iso}T12:00:00-05:00`).toLocaleDateString("es-PE", { timeZone: "America/Lima", weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
 
-export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: string; knownName?: string; initialTaller?: string; embed: boolean }) {
+export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: string; knownName?: string; knownEmail?: string; initialTaller?: string; embed: boolean }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [tallerId, setTallerId] = useState(props.initialTaller ?? "");
   const [level, setLevel] = useState<(typeof LEVELS)[number]["id"]>("Básico");
   const [name, setName] = useState(props.knownName ?? "");
   const [age, setAge] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(props.knownEmail ?? "");
   const [accept, setAccept] = useState(false);
   const [website, setWebsite] = useState("");
   const [error, setError] = useState("");
@@ -49,6 +50,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
   const nameOk = name.trim().length >= 3 && !/\d/.test(name);
   const ageValue = Number(age);
   const ageOk = /^\d{1,3}$/.test(age) && Number.isInteger(ageValue) && ageValue >= 12 && ageValue <= 120;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.length <= 254;
 
   function back() {
     setError("");
@@ -60,7 +62,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
     if (!taller) return;
     setError("");
     start(async () => {
-      const r = await enroll({ t: props.token, tallerId: taller.id, level, name, age: ageValue, phone, accept: accept as true, website }).catch(() => ({ ok: false as const, error: "Sin conexión. Inténtalo de nuevo." }));
+      const r = await enroll({ t: props.token, tallerId: taller.id, level, name, age: ageValue, phone, email, accept: accept as true, website }).catch(() => ({ ok: false as const, error: "Sin conexión. Inténtalo de nuevo." }));
       if (!r.ok) return setError(r.error);
       setResult(r);
       setPhase("done");
@@ -195,6 +197,19 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
                 </div>
               </label>
             )}
+            <label className="block">
+              <span className="mb-2 block text-sm font-bold text-[var(--pat-navy)]">Correo electrónico</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value.trim().slice(0, 254))}
+                autoComplete="email"
+                placeholder="alumno@ejemplo.com"
+                maxLength={254}
+                className="h-13 w-full rounded-2xl bg-white px-4 text-[16px] ring-1 ring-[var(--pat-navy)]/12 outline-none placeholder:text-[#9aa5b8] focus:ring-2 focus:ring-[var(--pat-gold)]"
+              />
+              <span className="mt-1 block text-xs text-[#55627a]">Te enviaremos el estado de tu inscripción a este correo.</span>
+            </label>
             {/* trampa para bots */}
             <input value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
           </section>
@@ -262,8 +277,8 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
               </MainButton>
             )}
             {phase === "datos" && (
-              <MainButton disabled={!nameOk || !ageOk || !phoneOk} onClick={() => setPhase("resumen")}>
-                {!nameOk ? "Escribe tu nombre" : !ageOk ? "Edad mínima: 12 años" : !phoneOk ? "Escribe tu celular" : "Revisar inscripción"}
+              <MainButton disabled={!nameOk || !ageOk || !phoneOk || !emailOk} onClick={() => setPhase("resumen")}>
+                {!nameOk ? "Escribe tu nombre" : !ageOk ? "Edad mínima: 12 años" : !phoneOk ? "Escribe tu celular" : !emailOk ? "Escribe un correo válido" : "Revisar inscripción"}
               </MainButton>
             )}
             {phase === "resumen" && (

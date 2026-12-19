@@ -45,6 +45,12 @@ Todo sale de `src/lib/info.ts`: talleres, días, clases al mes, precio mensual, 
 
 Ver `.env.example`. `.env.local` ya viene generado para tu PC.
 
+## Correos de inscripción
+
+El formulario pide un correo al alumno. Envía un aviso al quedar **preinscrita** y otro solo cuando el administrador verifica el pago y pulsa **Aprobar pago**. Una captura de Yape nunca confirma automáticamente la inscripción. El panel indica si un correo quedó pendiente y permite reintentarlo. Los registros anteriores sin correo se conservan.
+
+Para enviar desde `asociacionprivada2027@gmail.com`, activa la verificación en dos pasos de esa cuenta y crea una contraseña de aplicación en Google. Guarda `MAIL_USER=asociacionprivada2027@gmail.com` y `MAIL_APP_PASSWORD` en las variables del recurso de Coolify; marca la contraseña como secreta. No uses la contraseña normal de Gmail ni la subas al repositorio. En local, ponlas en `.env.local`. El arranque aplica las columnas nuevas con `pnpm db:migrate`; respalda `patronato.db` antes de actualizar producción.
+
 ## Despliegue privado con Coolify
 
 El repositorio contiene `Dockerfile` y `compose.yaml`. En Coolify, crea una **Application** desde este repositorio GitHub con estrategia **Docker Compose** y archivo `compose.yaml`. La web escucha en el puerto interno **3100** y, en la prueba privada, se publica únicamente en la IP Tailscale del servidor, puerto **18110**. El conector `wa` escucha internamente en **4010** y no publica ese puerto.

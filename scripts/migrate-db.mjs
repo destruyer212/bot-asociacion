@@ -7,12 +7,19 @@ const db = new DatabaseSync(url.slice(5));
 try {
   const columns = db.prepare("PRAGMA table_info(pat_enrollments)").all();
   if (!columns.length) throw new Error("Falta pat_enrollments; ejecuta pnpm db:push primero");
-  if (!columns.some((column) => column.name === "age")) {
-    db.exec("ALTER TABLE pat_enrollments ADD COLUMN age INTEGER");
-    console.log("Migración aplicada: edad de los alumnos");
-  } else {
-    console.log("Base de datos actualizada");
+  const add = [
+    ["age", "INTEGER"],
+    ["email", "TEXT"],
+    ["pre_email_sent_at", "INTEGER"],
+    ["approval_email_sent_at", "INTEGER"],
+  ];
+  for (const [name, type] of add) {
+    if (!columns.some((column) => column.name === name)) {
+      db.exec(`ALTER TABLE pat_enrollments ADD COLUMN ${name} ${type}`);
+      console.log(`Migración aplicada: ${name}`);
+    }
   }
+  console.log("Base de datos actualizada");
 } finally {
   db.close();
 }

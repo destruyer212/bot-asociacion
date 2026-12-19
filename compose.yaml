@@ -13,6 +13,8 @@ services:
       DATABASE_URL: file:./data/patronato.db
       WA_GATEWAY_URL: http://wa:4010
       WA_GATEWAY_SECRET: ${WA_GATEWAY_SECRET:?Set WA_GATEWAY_SECRET in Coolify}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD:-}
     volumes:
       - patronato_data:/app/data
     healthcheck:

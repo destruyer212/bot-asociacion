@@ -29,7 +29,7 @@ async function Inscripcion({ searchParams }: PageProps<"/inscripcion">) {
   // Si ya se inscribió antes con este número, no le volvemos a pedir el nombre
   const peru = wa && /^519\d{8}$/.test(wa) ? wa : null;
   const prev = peru
-    ? await db.query.patEnrollments.findFirst({ where: and(eq(patEnrollments.phone, peru.slice(-9))), orderBy: desc(patEnrollments.createdAt), columns: { name: true } })
+    ? await db.query.patEnrollments.findFirst({ where: and(eq(patEnrollments.phone, peru.slice(-9))), orderBy: desc(patEnrollments.createdAt), columns: { name: true, email: true } })
     : null;
   return (
     <EnrollFlow
@@ -37,6 +37,7 @@ async function Inscripcion({ searchParams }: PageProps<"/inscripcion">) {
       expired={!!token && !wa}
       waLocal={peru?.slice(-9)}
       knownName={prev?.name}
+      knownEmail={prev?.email ?? undefined}
       initialTaller={tallerById(str(sp.taller))?.id}
       embed={sp.embed === "1"}
     />

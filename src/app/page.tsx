@@ -12,10 +12,11 @@ import { adminHostAllowed, isAdmin } from "@/lib/admin";
 import { nowMs } from "@/lib/time";
 import { PAT_SIM } from "@/lib/bot";
 import { fmtPhone, ORG, tallerById, TALLERES } from "@/lib/info";
+import { enrollmentMailConfigured } from "@/lib/enrollment-mail";
 import { gatewayInfo } from "./actions";
 import { GatewayCard } from "./gateway-card";
 import { ReviewButton } from "./review-button";
-import { ApproveButton } from "./approve-button";
+import { ApproveButton, RetryEmailButton } from "./approve-button";
 import { LoginForm } from "./login-form";
 import { PatSimulator } from "./simulator";
 
@@ -136,6 +137,9 @@ async function Enrollments() {
           <h2 className="text-lg font-extrabold text-[var(--pat-navy)]">Inscripciones</h2>
           <p className="text-xs text-[#55627a]">{all ? "Todas las que llegaron por WhatsApp y la web" : "Las de prueba que hagas en el simulador"}</p>
           <p className="mt-1 text-xs text-[#55627a]">Aprueba solo tras comprobar el ingreso en Yape o el pago en caja. La captura no basta.</p>
+          <p className={enrollmentMailConfigured() ? "mt-1 text-xs font-semibold text-emerald-700" : "mt-1 text-xs font-semibold text-amber-700"}>
+            Correo: {enrollmentMailConfigured() ? "configurado" : "pendiente de configurar MAIL_USER y MAIL_APP_PASSWORD en Coolify"}
+          </p>
           <a href="/resena" target="_blank" className="mt-1 inline-block text-xs font-bold text-[#8a6412] underline">
             ⭐ Cartel con QR para reseñas en Google
           </a>
@@ -171,6 +175,7 @@ async function Enrollments() {
                   <p className="truncate text-xs text-[#55627a]">
                     {t?.name ?? r.tallerId} · {r.level} · {r.age === null ? "Edad pendiente" : `${r.age} años`} · <span className="font-mono">{r.code}</span>
                   </p>
+                  <p className="truncate text-xs text-[#55627a]">{r.email ?? "Sin correo (inscripción anterior)"}</p>
                 </div>
                 <div className="text-right">
                   <span
@@ -189,6 +194,7 @@ async function Enrollments() {
                   </p>
                   {r.status === "pre" && <ApproveButton id={r.id} />}
                   {r.status === "confirmada" && <ReviewButton id={r.id} asked={!!r.reviewAskedAt} />}
+                  {r.email && r.status !== "cancelada" && !(r.status === "pre" ? r.preEmailSentAt : r.approvalEmailSentAt) && <RetryEmailButton id={r.id} />}
                 </div>
               </li>
             );

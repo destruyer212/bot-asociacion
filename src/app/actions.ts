@@ -62,6 +62,7 @@ export async function approveEnrollment(id: string) {
   const { patEnrollments } = await import("@/db/schema");
   const { and, eq } = await import("drizzle-orm");
   const { pushPat } = await import("@/lib/bot");
+  const { sendEnrollmentMail } = await import("@/lib/enrollment-mail");
   const { tallerById } = await import("@/lib/info");
   const { revalidatePath } = await import("next/cache");
 
@@ -73,13 +74,33 @@ export async function approveEnrollment(id: string) {
   revalidatePath("/");
 
   const taller = tallerById(row.tallerId);
-  try {
-    const notified = await pushPat(`51${row.phone}`, [{ kind: "text", body: `✅ *¡Inscripción aprobada, ${row.name.split(/\s+/)[0]}!*\n\nVerificamos tu pago para *${taller?.name ?? "tu taller"}*. Tu código es *${row.code}*. ¡Te esperamos! 💛` }]);
-    return { ok: true, notified };
-  } catch (error) {
-    console.error("[inscripción] aprobada, pero no se pudo avisar por WhatsApp", error);
-    return { ok: true, notified: false };
+  const [notified, emailNotified] = await Promise.all([
+    pushPat(`51${row.phone}`, [{ kind: "text", body: `✅ *¡Inscripción aprobada, ${row.name.split(/\s+/)[0]}!*\n\nVerificamos tu pago para *${taller?.name ?? "tu taller"}*. Tu código es *${row.code}*. ¡Te esperamos! 💛` }]).catch((error) => {
+      console.error("[inscripción] aprobada, pero no se pudo avisar por WhatsApp", error);
+      return false;
+    }),
+    sendEnrollmentMail(row.id, "approved"),
+  ]);
+  return { ok: true, notified, emailNotified };
+}
+
+/** Reintento manual si el correo no salió; el panel solo lo ofrece mientras figure pendiente. */
+export async function retryEnrollmentEmail(id: string) {
+  if (!(await isAdmin())) return { ok: false, error: "Solo el administrador puede enviar avisos" };
+  const { db } = await import("@/db");
+  const { patEnrollments } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { enrollmentMailConfigured, sendEnrollmentMail } = await import("@/lib/enrollment-mail");
+  const { revalidatePath } = await import("next/cache");
+  const row = await db.query.patEnrollments.findFirst({ where: eq(patEnrollments.id, id.slice(0, 64)) });
+  if (!row?.email || row.status === "cancelada") return { ok: false, error: "No hay un correo activo" };
+  if (!enrollmentMailConfigured()) return { ok: false, error: "Configura MAIL_APP_PASSWORD en Coolify" };
+  const stage = row.status === "confirmada" ? "approved" : "pre";
+  if (await sendEnrollmentMail(row.id, stage)) {
+    revalidatePath("/");
+    return { ok: true };
   }
+  return { ok: false, error: "No se pudo enviar. Revisa los logs del servidor" };
 }
 
 /** Entrada al panel con la clave de ADMIN_PASSWORD */

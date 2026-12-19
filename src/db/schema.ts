@@ -30,6 +30,8 @@ export const patEnrollments = sqliteTable(
     name: text("name").notNull(),
     /** Celular de 9 dígitos */
     phone: text("phone").notNull(),
+    /** Correo para avisar cuando queda preinscrita y cuando se aprueba el pago */
+    email: text("email"),
     /** Edad declarada al inscribirse; las inscripciones anteriores quedan sin dato */
     age: integer("age"),
     level: text("level").notNull().default("Básico"),
@@ -38,6 +40,8 @@ export const patEnrollments = sqliteTable(
     source: text("source", { enum: ["whatsapp", "web"] }).notNull().default("whatsapp"),
     /** Cuándo se le pidió la reseña en Google (una sola vez por alumna) */
     reviewAskedAt: integer("review_asked_at", { mode: "timestamp_ms" }),
+    preEmailSentAt: integer("pre_email_sent_at", { mode: "timestamp_ms" }),
+    approvalEmailSentAt: integer("approval_email_sent_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("pat_enrollments_code").on(t.code), index("pat_enrollments_phone").on(t.phone)],
