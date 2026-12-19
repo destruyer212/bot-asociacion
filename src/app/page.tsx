@@ -15,6 +15,7 @@ import { fmtPhone, ORG, tallerById, TALLERES } from "@/lib/info";
 import { gatewayInfo } from "./actions";
 import { GatewayCard } from "./gateway-card";
 import { ReviewButton } from "./review-button";
+import { ApproveButton } from "./approve-button";
 import { LoginForm } from "./login-form";
 import { PatSimulator } from "./simulator";
 
@@ -134,6 +135,7 @@ async function Enrollments() {
         <div>
           <h2 className="text-lg font-extrabold text-[var(--pat-navy)]">Inscripciones</h2>
           <p className="text-xs text-[#55627a]">{all ? "Todas las que llegaron por WhatsApp y la web" : "Las de prueba que hagas en el simulador"}</p>
+          <p className="mt-1 text-xs text-[#55627a]">Aprueba solo tras comprobar el ingreso en Yape o el pago en caja. La captura no basta.</p>
           <a href="/resena" target="_blank" className="mt-1 inline-block text-xs font-bold text-[#8a6412] underline">
             ⭐ Cartel con QR para reseñas en Google
           </a>
@@ -180,12 +182,13 @@ async function Enrollments() {
                           : "rounded-full bg-[#f3f5f9] px-2 py-0.5 text-[11px] font-bold text-[#8b95a7]"
                     }
                   >
-                    {r.status === "confirmada" ? "Asistirá" : r.status === "pre" ? "Cupo separado" : "Cancelada"}
+                    {r.status === "confirmada" ? "Inscrita" : r.status === "pre" ? "Preinscrita · pago por verificar" : "Cancelada"}
                   </span>
                   <p className="mt-1 flex items-center justify-end gap-1 text-[11px] text-[#8b95a7]">
                     <Clock3 className="size-3" /> {ago(r.createdAt)}
                   </p>
-                  {r.status !== "cancelada" && <ReviewButton id={r.id} asked={!!r.reviewAskedAt} />}
+                  {r.status === "pre" && <ApproveButton id={r.id} />}
+                  {r.status === "confirmada" && <ReviewButton id={r.id} asked={!!r.reviewAskedAt} />}
                 </div>
               </li>
             );

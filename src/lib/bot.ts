@@ -160,7 +160,7 @@ const ANSWERS = {
   }),
   pago: (): BotReply => ({
     kind: "buttons",
-    body: `💜 *Paga tu matrícula por Yape*\n\n📲 Número: *${fmtPhone(ORG.yape)}*\n💰 Monto: *${money(ORG.price)}* (mensualidad)\n\nPara separar tu cupo yapea tu *primer mes*. Cuando yapees, mándanos por aquí la *captura del pago* 📸 con tu nombre y el taller, y te confirmamos tu cupo ✅\n\nTambién puedes pagar directamente en el local.`,
+    body: `💜 *Paga tu primer mes por Yape*\n\n📲 Número oficial: *${fmtPhone(ORG.yape)}*\n👤 Debe aparecer: *${ORG.yapeName}*\n💰 Monto: *${money(ORG.price)}* (mensualidad)\n\nEnvía por aquí la captura con tu *código de preinscripción*. Verificaremos el pago en Yape antes de aprobar tu inscripción; una captura por sí sola no la confirma. También puedes pagar en el local.`,
     buttons: [
       { id: "insc", title: "📝 Inscribirme" },
       { id: "info:asesor", title: "💬 Hablar con asesor" },
@@ -220,7 +220,7 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
   }
 
   // Una imagen no prueba por sí sola que se pagó: la revisa una persona.
-  if (choice === "media:image") return handoff("Recibimos tu imagen. Si es un comprobante de pago, una persona del equipo debe revisarlo antes de confirmar tu matrícula. Gracias por esperar 💛", 12, "Imagen por revisar");
+  if (choice === "media:image") return handoff("Recibimos tu imagen. Si es tu comprobante, envía también tu código de preinscripción. Verificaremos que el pago ingresó en Yape antes de aprobar tu inscripción 💛", 12, "Comprobante por verificar");
   if (choice === "media:audio") return handoff("Recibimos tu audio, pero el bot no puede escucharlo. Una persona del equipo podrá revisarlo; si prefieres una respuesta automática, escribe *menú* y luego tu consulta 💛", 2, "Audio por revisar");
   if (choice === "media:attachment") return handoff("Recibimos tu archivo. Una persona del equipo debe revisarlo antes de confirmar cualquier dato o pago 💛", 12, "Archivo por revisar");
 
@@ -238,7 +238,7 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
     if (enr) {
       const tl = tallerById(enr.tallerId);
       return handoff(
-        `¡Bienvenid@ de nuevo, ${enr.name.split(/\s+/)[0]}! 👋 ¿Cómo estás? Ya tienes tu cupo en ${tl?.emoji ?? "📘"} *${tl?.name ?? "tu taller"}*` +
+        `¡Bienvenid@ de nuevo, ${enr.name.split(/\s+/)[0]}! 👋 ¿Cómo estás? ${enr.status === "confirmada" ? "Ya estás inscrita" : "Tu preinscripción sigue pendiente de verificar el pago"} en ${tl?.emoji ?? "📘"} *${tl?.name ?? "tu taller"}*` +
           `${tl ? ` (inicia el ${fmtStart(tl.start)})` : ""} · código *${enr.code}*.\n\n` +
           `Dejamos este chat para que una persona del equipo pueda revisar tu consulta 💛`,
         12,
@@ -370,7 +370,7 @@ async function myEnrollments(wa: string): Promise<BotReply[]> {
       body: `📝 *Tus inscripciones*\n\n${rows
         .map((r) => {
           const tl = tallerById(r.tallerId);
-          return `${tl?.emoji ?? "📘"} *${tl?.name ?? r.tallerId}* (${r.level})\n🗓️ ${tl?.days ?? ""} · desde el ${tl ? fmtStart(tl.start) : ""}\n🎟️ Código ${r.code} · ${r.status === "confirmada" ? "✅ asistencia confirmada" : "⏳ cupo separado"}`;
+          return `${tl?.emoji ?? "📘"} *${tl?.name ?? r.tallerId}* (${r.level})\n🗓️ ${tl?.days ?? ""} · desde el ${tl ? fmtStart(tl.start) : ""}\n🎟️ Código ${r.code} · ${r.status === "confirmada" ? "✅ inscripción aprobada" : "⏳ preinscrita: verificaremos tu pago"}`;
         })
         .join("\n\n")}`,
     },
@@ -382,15 +382,10 @@ export function enrolledReplies(e: Pick<PatEnrollment, "code" | "name" | "age" |
   const first = e.name.split(/\s+/)[0];
   return [
     {
-      kind: "buttons",
+      kind: "text",
       body:
-        `📝 *¡Cupo separado, ${first}!*\n\n${t.emoji} *${t.name}* · nivel ${e.level.toLowerCase()}${e.age ? ` · ${e.age} años` : ""}\n🗓️ ${t.days} · inicia el *${fmtStart(t.start)}*\n⏰ ${ORG.hours}\n📍 ${ORG.address}\n🎟️ Código: *${e.code}*\n\n` +
-        `💜 *Asegura tu cupo yapeando tu primer mes (${money(ORG.price)}) al ${fmtPhone(ORG.yape)}* y mándanos por aquí la captura del pago 📸\n\n¿Nos confirmas que vas a asistir?`,
-      buttons: [
-        { id: `ok:${e.code}`, title: "✅ Sí, asistiré" },
-        { id: "info:ubicacion", title: "📍 Cómo llegar" },
-        { id: "info:asesor", title: "💬 Hablar con asesor" },
-      ],
+        `📝 *¡Preinscripción registrada, ${first}!*\n\n${t.emoji} *${t.name}* · nivel ${e.level.toLowerCase()}${e.age ? ` · ${e.age} años` : ""}\n🗓️ ${t.days} · inicia el *${fmtStart(t.start)}*\n⏰ ${ORG.hours}\n📍 ${ORG.address}\n🎟️ Código: *${e.code}*\n\n` +
+        `💜 Yapea tu primer mes (*${money(ORG.price)}*) al *${fmtPhone(ORG.yape)}*. Debe aparecer *${ORG.yapeName}*. Envíanos la captura con tu código. *Validaremos que el pago ingresó antes de aprobar tu inscripción.*`,
     },
   ];
 }
@@ -398,12 +393,10 @@ export function enrolledReplies(e: Pick<PatEnrollment, "code" | "name" | "age" |
 async function confirmAttendance(wa: string, code: string): Promise<BotReply[]> {
   const e = await db.query.patEnrollments.findFirst({ where: and(eq(patEnrollments.code, code), eq(patEnrollments.phone, wa.slice(-9))) });
   if (!e || e.status === "cancelada") return [{ kind: "text", body: "No encuentro esa inscripción 🤔 Escribe *menú* para inscribirte." }];
-  if (e.status !== "confirmada") await db.update(patEnrollments).set({ status: "confirmada" }).where(eq(patEnrollments.id, e.id));
-  const t = tallerById(e.tallerId)!;
   return [
     {
       kind: "text",
-      body: `¡Genial, ${e.name.split(/\s+/)[0]}! 🙌 Te esperamos el *${fmtStart(t.start)} a las 9:00 a. m.* 💛\n\nGuarda tu código *${e.code}*. ¡Nos vemos en clase! ✨`,
+      body: e.status === "confirmada" ? `Tu inscripción *${e.code}* ya está aprobada ✅` : `Tu preinscripción *${e.code}* está pendiente de verificación. Si ya yapeaste, envíanos la captura. Revisaremos que el pago ingresó a nombre de *${ORG.yapeName}* antes de aprobarla 💛`,
     },
   ];
 }

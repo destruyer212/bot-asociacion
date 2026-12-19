@@ -22,7 +22,7 @@ const schema = z.object({
 });
 
 export type EnrollResult =
-  | { ok: true; code: string; name: string; tallerId: string; level: string; whatsapped: boolean; already: boolean }
+  | { ok: true; code: string; name: string; tallerId: string; level: string; whatsapped: boolean; already: boolean; confirmed: boolean }
   | { ok: false; error: string };
 
 const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -49,9 +49,9 @@ export async function enroll(raw: z.input<typeof schema>): Promise<EnrollResult>
     where: and(eq(patEnrollments.phone, phone), eq(patEnrollments.tallerId, taller.id), ne(patEnrollments.status, "cancelada")),
   });
   let code = prev?.code ?? "";
-  if (prev) {
+  if (prev?.status === "pre") {
     await db.update(patEnrollments).set({ name, age: input.age, level: input.level }).where(eq(patEnrollments.id, prev.id));
-  } else {
+  } else if (!prev) {
     for (let i = 0; i < 5 && !code; i++) {
       const c = newCode();
       try {
@@ -65,10 +65,10 @@ export async function enroll(raw: z.input<typeof schema>): Promise<EnrollResult>
   }
 
   // Confirmación al chat de WhatsApp de esa persona
-  if (wa) {
+  if (wa && prev?.status !== "confirmada") {
     const replies = enrolledReplies({ code, name, age: input.age, tallerId: taller.id, level: input.level });
     if (wa === PAT_SIM) await pushPat(wa, replies);
     else after(() => pushPat(wa, replies));
   }
-  return { ok: true, code, name, tallerId: taller.id, level: input.level, whatsapped: !!wa, already: !!prev };
+  return { ok: true, code, name: prev?.status === "confirmada" ? prev.name : name, tallerId: taller.id, level: prev?.status === "confirmada" ? prev.level : input.level, whatsapped: !!wa && prev?.status !== "confirmada", already: !!prev, confirmed: prev?.status === "confirmada" };
 }

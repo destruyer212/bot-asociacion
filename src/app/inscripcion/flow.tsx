@@ -203,8 +203,8 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
         {phase === "resumen" && taller && (
           <section className="space-y-4">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-[var(--pat-navy)]">Revisa y separa tu cupo</h1>
-              <p className="mt-1 text-sm text-[#55627a]">Un último vistazo antes de confirmar.</p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-[var(--pat-navy)]">Revisa tu preinscripción</h1>
+              <p className="mt-1 text-sm text-[#55627a]">La inscripción se aprobará cuando verifiquemos el pago.</p>
             </div>
             <Ticket taller={taller} level={level} name={capName(name)} age={ageValue} phone={props.waLocal ?? phone} />
 
@@ -233,7 +233,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
             <div className="flex items-center gap-3 rounded-2xl bg-[#f6eefa] p-4 text-sm ring-1 ring-[#742284]/15">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#742284] text-xs font-extrabold text-white">yape</span>
               <span className="text-[#3b1444]">
-                Separas tu cupo yapeando tu <b>primer mes ({money(ORG.price)})</b> al <b>{fmtPhone(ORG.yape)}</b>. Te damos el detalle al terminar.
+                Yapea tu <b>primer mes ({money(ORG.price)})</b> al <b>{fmtPhone(ORG.yape)}</b>. Debe aparecer <b>{ORG.yapeName}</b>. Verificaremos el ingreso antes de aprobar tu inscripción.
               </span>
             </div>
 
@@ -268,7 +268,7 @@ export function EnrollFlow(props: { token?: string; expired: boolean; waLocal?: 
             )}
             {phase === "resumen" && (
               <MainButton disabled={!accept || pending} onClick={submit} gold>
-                {pending ? <Loader2 className="size-5 animate-spin" /> : accept ? `Separar mi cupo · ${monthly()}` : "Acepta las condiciones"}
+                {pending ? <Loader2 className="size-5 animate-spin" /> : accept ? `Preinscribirme · ${monthly()}` : "Acepta las condiciones"}
               </MainButton>
             )}
           </div>
@@ -470,29 +470,30 @@ function Done({ result, taller, onBack, embed }: { result: Extract<EnrollResult,
       <div className="mx-auto flex size-24 animate-[xp-pop_.7s_cubic-bezier(.2,.8,.2,1)_both] items-center justify-center rounded-full bg-[var(--pat-gold)] shadow-xl shadow-[var(--pat-gold)]/40">
         <Check className="size-12 text-white" strokeWidth={3.5} />
       </div>
-      <h1 className="mt-6 animate-[xp-up_.5s_.15s_both] text-4xl font-extrabold tracking-tight text-[var(--pat-navy)]">¡Listo, {first}!</h1>
+      <h1 className="mt-6 animate-[xp-up_.5s_.15s_both] text-4xl font-extrabold tracking-tight text-[var(--pat-navy)]">{result.confirmed ? `¡Ya estás inscrita, ${first}!` : `¡Preinscrita, ${first}!`}</h1>
       <p className="mt-2 animate-[xp-up_.5s_.22s_both] text-[15px] text-[#55627a]">
-        {result.already ? "Ya tenías tu cupo en" : "Tu cupo quedó separado en"} <b className="text-[var(--pat-navy)]">{taller.name}</b>
+        {result.confirmed ? "Tu pago ya fue aprobado para" : "Registramos tu solicitud para"} <b className="text-[var(--pat-navy)]">{taller.name}</b>
       </p>
+      {!result.confirmed && <p className="mt-3 rounded-2xl bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900">Validaremos tu pago. Por ahora estás preinscrita; te avisaremos cuando quedes inscrita.</p>}
       <div className="mx-auto mt-5 animate-[xp-up_.5s_.3s_both] rounded-2xl border-2 border-dashed border-[var(--pat-gold)]/60 bg-white px-6 py-3">
         <p className="text-[10px] font-bold tracking-[.2em] text-[#55627a]">TU CÓDIGO</p>
         <p className="font-[family-name:var(--font-geist-mono)] text-3xl font-bold tracking-[.2em] text-[var(--pat-navy)]">{result.code}</p>
       </div>
 
-      <YapeCard />
+      {!result.confirmed && <YapeCard />}
 
-      <div className="mt-4 animate-[xp-up_.5s_.44s_both] rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-[var(--pat-navy)]/8">
+      {!result.confirmed && <div className="mt-4 animate-[xp-up_.5s_.44s_both] rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-[var(--pat-navy)]/8">
         <p className="text-xs font-bold tracking-[.14em] text-[var(--pat-gold)]">LO QUE SIGUE</p>
         <ol className="mt-3 space-y-3">
         {[
           <>
-            Yapea tu <b>primer mes ({money(ORG.price)})</b> al <b>{fmtPhone(ORG.yape)}</b> y manda la captura por WhatsApp (o paga en el local).
+            Yapea tu <b>primer mes ({money(ORG.price)})</b> al <b>{fmtPhone(ORG.yape)}</b>, a nombre de <b>{ORG.yapeName}</b>. También puedes pagar en el local.
           </>,
           <>
-            Te esperamos el <b>{fmtStart(taller.start)}</b> a las <b>9:00 a. m.</b>
+            Envía la captura por WhatsApp junto con tu código <b>{result.code}</b>. Revisaremos el movimiento real en Yape.
           </>,
           <>
-            Guarda tu código <b>{result.code}</b>: te lo pedirán en clase.
+            Cuando aprobemos el pago, te avisaremos por WhatsApp. Entonces quedarás inscrita para iniciar el <b>{fmtStart(taller.start)}</b>.
           </>,
         ].map((t, i) => (
           <li key={i} className="flex gap-3 text-sm">
@@ -501,8 +502,8 @@ function Done({ result, taller, onBack, embed }: { result: Extract<EnrollResult,
           </li>
         ))}
         </ol>
-      </div>
-      {result.whatsapped && <p className="mt-4 text-sm text-[#55627a]">Te mandamos la confirmación a tu WhatsApp 📲</p>}
+      </div>}
+      {result.whatsapped && <p className="mt-4 text-sm text-[#55627a]">Te mandamos los datos de tu preinscripción a WhatsApp 📲</p>}
 
       <div className="mt-auto space-y-2.5 pt-8 pb-6">
         <button onClick={onBack} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#25d366] text-[16px] font-bold text-[#053d1e] shadow-lg shadow-[#25d366]/30 transition active:scale-[.98]">
@@ -545,7 +546,9 @@ function YapeCard() {
           {copied ? <Check className="size-4" strokeWidth={3} /> : <Copy className="size-4" />} {copied ? "Copiado" : "Copiar"}
         </button>
       </div>
-      <p className="mt-3 text-xs text-white/80">📸 Luego envía la captura del pago por WhatsApp y te confirmamos tu cupo.</p>
+      <p className="mt-3 text-sm font-bold">Titular: {ORG.yapeName}</p>
+      <img src="/img/yape-qr.svg" alt={`QR oficial de Yape para pagar a ${ORG.yapeName}, ${fmtPhone(ORG.yape)}`} className="mx-auto mt-4 w-full max-w-72 rounded-2xl bg-white" />
+      <p className="mt-3 text-xs text-white/80">Antes de pagar, comprueba que aparezca {ORG.yapeName}. Envía la captura y tu código por WhatsApp. Validaremos el ingreso antes de aprobar tu inscripción.</p>
     </div>
   );
 }

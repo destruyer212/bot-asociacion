@@ -44,6 +44,7 @@ export async function askReview(id: string) {
 
   const row = await db.query.patEnrollments.findFirst({ where: eq(patEnrollments.id, id.slice(0, 64)) });
   if (!row) return { ok: false, error: "No existe esa inscripción" };
+  if (row.status !== "confirmada") return { ok: false, error: "Primero aprueba el pago" };
   // Fuera del simulador, solo quien administra puede escribirle a una alumna real
   if (`51${row.phone}` !== PAT_SIM && !(await isAdmin())) return { ok: false, error: "Solo el administrador puede pedir reseñas" };
   if (row.reviewAskedAt) return { ok: false, error: "Ya se le pidió" };
@@ -52,6 +53,33 @@ export async function askReview(id: string) {
   await db.update(patEnrollments).set({ reviewAskedAt: new Date() }).where(eq(patEnrollments.id, row.id));
   revalidatePath("/");
   return { ok: true };
+}
+
+/** Aprobar solo después de comprobar el movimiento real en Yape o el pago en caja. */
+export async function approveEnrollment(id: string) {
+  if (!(await isAdmin())) return { ok: false, error: "Solo el administrador puede aprobar pagos" };
+  const { db } = await import("@/db");
+  const { patEnrollments } = await import("@/db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  const { pushPat } = await import("@/lib/bot");
+  const { tallerById } = await import("@/lib/info");
+  const { revalidatePath } = await import("next/cache");
+
+  const row = await db.query.patEnrollments.findFirst({ where: eq(patEnrollments.id, id.slice(0, 64)) });
+  if (!row || row.status === "cancelada") return { ok: false, error: "No existe una preinscripción activa" };
+  if (row.status === "confirmada") return { ok: false, error: "Ya estaba aprobada" };
+  const updated = await db.update(patEnrollments).set({ status: "confirmada" }).where(and(eq(patEnrollments.id, row.id), eq(patEnrollments.status, "pre")));
+  if (!updated.rowsAffected) return { ok: false, error: "El estado cambió. Actualiza el panel" };
+  revalidatePath("/");
+
+  const taller = tallerById(row.tallerId);
+  try {
+    await pushPat(`51${row.phone}`, [{ kind: "text", body: `✅ *¡Inscripción aprobada, ${row.name.split(/\s+/)[0]}!*\n\nVerificamos tu pago para *${taller?.name ?? "tu taller"}*. Tu código es *${row.code}*. ¡Te esperamos! 💛` }]);
+    return { ok: true, notified: true };
+  } catch (error) {
+    console.error("[inscripción] aprobada, pero no se pudo avisar por WhatsApp", error);
+    return { ok: true, notified: false };
+  }
 }
 
 /** Entrada al panel con la clave de ADMIN_PASSWORD */

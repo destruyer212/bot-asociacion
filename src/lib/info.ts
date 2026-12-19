@@ -10,6 +10,7 @@ export const ORG = {
   phone: "933221981",
   /** La matrícula se paga por Yape a este número */
   yape: "971107501",
+  yapeName: "Karla Riega",
   address: "Av. Alejandro Bertello Bollati Mz. A Lote 1, Callao – Lima",
   reference: "Al costado de Revisiones Técnicas Cedive, cerca al Mercado Santa Rosa",
   maps: "https://maps.app.goo.gl/BTCdPFge6ybPXbcB9",
@@ -136,7 +137,7 @@ export const FAQ: { q: string; a: string; link?: { href: string; label: string }
   { q: "¿Debo llevar materiales?", a: "Sí. Cada alumno debe traer sus propios materiales; el Patronato no los proporciona." },
   {
     q: "¿Cuánto cuesta y cómo pago?",
-    a: `Solo S/ ${ORG.price} al mes. Para separar tu cupo yapea tu primer mes al ${fmtPhone(ORG.yape)} y manda la captura por WhatsApp, o paga directamente en el local.`,
+    a: `Solo S/ ${ORG.price} al mes. Yapea al ${fmtPhone(ORG.yape)} (debe aparecer ${ORG.yapeName}) y manda la captura por WhatsApp con tu código. Quedarás preinscrita hasta que verifiquemos el pago; también puedes pagar en el local.`,
   },
   {
     q: "¿Cuántas clases son y cuánto dura?",
