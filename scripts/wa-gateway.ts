@@ -71,7 +71,7 @@ const botBusyUntil = new Map<string, number>();
 /** Mensajes recibidos que aún no se marcan como leídos (se marcan cuando el bot contesta) */
 const unread = new Map<string, WAMessage["key"][]>();
 /** Mensajes de texto seguidos ("hola" "buenas" "info"): se juntan y se responde una sola vez */
-const pending = new Map<string, { texts: string[]; timer: NodeJS.Timeout; firstAt: number }>();
+const pending = new Map<string, { texts: string[]; timer: NodeJS.Timeout; firstAt: number; ad?: string }>();
 const QUIET_MS = 3500; // espera a que deje de escribir
 const MAX_WAIT_MS = 9000; // pero nunca más que esto
 /** Mensajes ya procesados (WhatsApp a veces los entrega dos veces) */
@@ -275,8 +275,12 @@ async function handle(s: WASocket, m: WAMessage, type: string) {
   const text = c.conversation ?? c.extendedTextMessage?.text ?? c.imageMessage?.caption ?? c.buttonsResponseMessage?.selectedDisplayText ?? "";
   const media = c.imageMessage ? "media:image" : c.audioMessage ? "media:audio" : c.documentMessage || c.videoMessage ? "media:attachment" : null;
 
+  // Llegó desde un anuncio de Facebook/Instagram («Enviar mensaje»): WhatsApp adjunta el título del anuncio
+  const adInfo = (c.extendedTextMessage?.contextInfo ?? c.imageMessage?.contextInfo ?? c.videoMessage?.contextInfo)?.externalAdReply;
+  const ad = adInfo ? [adInfo.title, adInfo.body].filter(Boolean).join(" · ").slice(0, 300) : "";
+
   const choiceId = media ?? pickOption(text, chats.get(who.key)?.options);
-  log(`← +${who.key}: ${media ? `[${media.slice(6)}]` : text.slice(0, 80)}`);
+  log(`← +${who.key}: ${media ? `[${media.slice(6)}]` : text.slice(0, 80)}${ad ? `  (anuncio: ${ad.slice(0, 60)})` : ""}`);
   metrics.received++;
   record("received", `Mensaje privado de ${safePhone(who.key)}`);
   // Se marca como leído solo si el bot contesta: con el bot en pausa queda sin leer para el equipo
@@ -287,19 +291,20 @@ async function handle(s: WASocket, m: WAMessage, type: string) {
     const p = pending.get(who.key);
     if (p) clearTimeout(p.timer);
     pending.delete(who.key);
-    return deliver(who.key, await ask(who.key, { choiceId, ...(media && text.trim() ? { text: text.trim() } : {}) }));
+    return deliver(who.key, await ask(who.key, { choiceId, ...(media && text.trim() ? { text: text.trim() } : {}), ...(ad ? { ad } : {}) }));
   }
-  if (!text.trim()) return;
+  if (!text.trim() && !ad) return;
 
   // Texto: se espera un momento por si manda más mensajes seguidos
   const p = pending.get(who.key) ?? { texts: [], timer: setTimeout(() => {}, 0), firstAt: Date.now() };
   clearTimeout(p.timer);
-  p.texts.push(text.trim());
+  if (text.trim()) p.texts.push(text.trim());
+  if (ad) p.ad = ad;
   const wait = Math.max(0, Math.min(QUIET_MS, p.firstAt + MAX_WAIT_MS - Date.now()));
   p.timer = setTimeout(() => {
     pending.delete(who.key);
     const joined = p.texts.join("\n");
-    void ask(who.key, { text: joined })
+    void ask(who.key, { text: joined, ...(p.ad ? { ad: p.ad } : {}) })
       .then((replies) => deliver(who.key, replies))
       .catch((e) => {
         metrics.errors++;
@@ -311,7 +316,7 @@ async function handle(s: WASocket, m: WAMessage, type: string) {
 }
 
 /** Le pregunta al bot de la app qué responder */
-async function ask(from: string, input: { text?: string; choiceId?: string }): Promise<BotReply[]> {
+async function ask(from: string, input: { text?: string; choiceId?: string; ad?: string }): Promise<BotReply[]> {
   const res = await fetch(`${APP}/api/inbound`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-gateway-key": SECRET },

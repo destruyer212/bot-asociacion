@@ -9,4 +9,5 @@ export type BotReply =
   /** Foto con texto (body = pie de foto). url absoluta y pública. */
   | { kind: "image"; url: string; body: string };
 
-export type BotInput = { text?: string; choiceId?: string };
+/** ad = título del anuncio de Facebook/Instagram desde el que escribió (si vino de uno) */
+export type BotInput = { text?: string; choiceId?: string; ad?: string };

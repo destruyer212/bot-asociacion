@@ -6,7 +6,7 @@ import { fromGateway } from "@/lib/gateway";
 
 export async function POST(req: Request) {
   if (!fromGateway(req)) return Response.json({ error: "no autorizado" }, { status: 401 });
-  let body: { from?: unknown; text?: unknown; choiceId?: unknown };
+  let body: { from?: unknown; text?: unknown; choiceId?: unknown; ad?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -17,6 +17,7 @@ export async function POST(req: Request) {
   const replies = await runPatBot(from, {
     text: typeof body.text === "string" ? body.text.slice(0, 1000) : undefined,
     choiceId: typeof body.choiceId === "string" ? body.choiceId.slice(0, 80) : undefined,
+    ad: typeof body.ad === "string" ? body.ad.slice(0, 300) : undefined,
   });
   return Response.json({ replies });
 }

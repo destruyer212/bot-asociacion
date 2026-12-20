@@ -39,6 +39,8 @@ export type Taller = {
   /** Primer día de clases (fecha local, AAAA-MM-DD) */
   start: string;
   blurb: string;
+  /** Técnicas que se aprenden (contenido oficial del curso) */
+  learn?: string[];
   /** Foto cuadrada en /public (sale del banner) */
   photo?: string;
   /** Palabras con las que la gente lo pide por WhatsApp */
@@ -54,7 +56,8 @@ export const TALLERES: Taller[] = [
     perMonth: 8,
     start: "2027-01-04",
     photo: "/img/t-manicure.jpg",
-    blurb: "Cuidado de manos y uñas, esmaltado y decoración. Aprende a atender a tus propias clientas.",
+    blurb: "Aprende las técnicas que más piden las clientas y empieza a ganar dinero con tus manos.",
+    learn: ["Nail art", "Manicure en gel", "Rubber", "Acrílico básico, intermedio y avanzado", "Flores 3D en acrílico", "Soft gel (sistema híbrido) y gel de construcción", "¡Y mucho más!"],
     match: /manicur|\bunas\b|nail|acrilic|esmalt/,
   },
   {

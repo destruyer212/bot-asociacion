@@ -30,6 +30,10 @@ type State = {
   handoffReason?: string;
   handoffAt?: number;
   outbox?: BotReply[];
+  /** Curso que le interesa (por el anuncio del que vino o porque lo nombró) */
+  taller?: string;
+  /** Título del anuncio de Facebook/Instagram del que vino */
+  ad?: string;
 };
 
 const HOUR = 3600_000;
@@ -164,10 +168,31 @@ function talleresList(body = "Estos son nuestros talleres de verano 👇 Toca un
   };
 }
 
+/** Cierre de venta: urgencia real (inicio y cupos) y una pregunta que invita a inscribirse ya */
+const closing = (t: Taller) => `🔥 *Cupos limitados* para el inicio del ${fmtStart(t.start, { weekday: false })}.\n¿Te separo tu cupo? Llena tus datos aquí 👇`;
+
 function tallerDetail(wa: string, t: Taller): BotReply {
+  const learn = t.learn?.length ? `\n\n✨ *Aprenderás:*\n${t.learn.map((x) => `✅ ${x}`).join("\n")}` : "";
   return inscribir(
     wa,
-    `${t.emoji} *${t.name}*\n\n${t.blurb}\n\n💰 *Solo ${monthly()}* · ${t.perMonth} clases al mes\n🗓️ ${t.days} · ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses: básico → intermedio → avanzado\n\n🧰 Cada alumno trae sus propios materiales; el Patronato no los proporciona.\n🎓 Incluye certificado, asesoría constante y PDF impreso.`,
+    `${t.emoji} *${t.name}*\n\n${t.blurb}${learn}\n\n💰 *Solo ${monthly()}* · ${t.perMonth} clases al mes\n🗓️ ${t.days} · ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📍 Clases presenciales en Callao\n🎓 Incluye certificado, asesoría constante y PDF impreso\n🧰 Cada alumno trae sus propios materiales\n\n${closing(t)}`,
+    t,
+  );
+}
+
+/** «¿Cuánto cuesta?» cuando ya sabemos qué curso le interesa (por el anuncio o porque lo nombró) */
+function precioTaller(wa: string, t: Taller): BotReply {
+  return inscribir(
+    wa,
+    `💰 *${short(t)}: solo ${monthly()}*\n\n📚 ${t.perMonth} clases al mes · ${t.days.toLowerCase()}, de ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses (básico → intermedio → avanzado) y pagas mes a mes\n🎓 Incluye certificado, asesoría constante y PDF impreso\n🧰 Cada alumno trae sus propios materiales\n\n💜 Separas tu cupo yapeando tu primer mes (*${money(ORG.price)}*).\n\n${closing(t)}`,
+    t,
+  );
+}
+
+function horarioTaller(wa: string, t: Taller): BotReply {
+  return inscribir(
+    wa,
+    `🗓️ *${short(t)}*\n\n📆 ${t.days} (${t.perMonth} clases al mes)\n⏰ De ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📍 ${ORG.address}\n\n${closing(t)}`,
     t,
   );
 }
@@ -240,6 +265,12 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
 
   const first = !state.greeted;
   state.greeted = true;
+  // ¿Qué curso le interesa? El anuncio del que vino o el que nombra ahora
+  const fromAd = input.ad ? TALLERES.find((x) => x.match.test(norm(input.ad!))) : undefined;
+  if (input.ad) state.ad = input.ad.slice(0, 120);
+  const named = TALLERES.find((x) => x.match.test(t));
+  if (named ?? fromAd) state.taller = (named ?? fromAd)!.id;
+  const focus = tallerById(state.taller);
   /** Guarda la sesión y responde. El saludo de primer contacto va dentro del primer mensaje, no aparte. */
   const reply = async (r: BotReply[], human?: number | null, missed = false) => {
     if (!missed) state.misses = 0;
@@ -303,6 +334,9 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
       return reply(await myEnrollments(wa));
     case "talleres":
       return reply([talleresList()]);
+    case "interes":
+      if (focus) return reply([tallerDetail(wa, focus)]);
+      return reply(first ? welcome(wa) : [talleresList()]);
     case "duracion":
       return reply([
         inscribir(
@@ -311,7 +345,9 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
         ),
       ]);
     case "precio":
+      return reply([focus ? precioTaller(wa, focus) : ANSWERS.precio(wa)]);
     case "horario":
+      return reply([focus ? horarioTaller(wa, focus) : ANSWERS.horario(wa)]);
     case "certificado":
     case "requisitos":
     case "materiales":
@@ -321,7 +357,15 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
     case "devolucion":
       return reply([ANSWERS[key]()]);
     case "inscribir":
-      return reply([inscribir(wa, "¡Buenísimo! 🙌 Elige tu taller y tu nivel. Te pediremos nombre, edad (mínimo 12 años) y celular para separar tu cupo aquí 👇")]);
+      return reply([
+        inscribir(
+          wa,
+          focus
+            ? `¡Buenísimo! 🙌 Te separo tu cupo en ${focus.emoji} *${focus.name}*. Solo te pediremos nombre, edad (mínimo 12 años) y celular aquí 👇`
+            : "¡Buenísimo! 🙌 Elige tu taller y tu nivel. Te pediremos nombre, edad (mínimo 12 años) y celular para separar tu cupo aquí 👇",
+          focus,
+        ),
+      ]);
     case "resena":
       return reply([reviewAsk()]);
     case "gracias":
@@ -332,7 +376,8 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
       // Banner solo para una persona nueva; al volver recibe un saludo corto.
       if (first) {
         state.welcomedAt = now;
-        return reply(welcome(wa));
+        // Vino de un anuncio de un curso: va directo a ese curso, no al menú general
+        return reply(focus && fromAd ? [tallerDetail(wa, focus)] : welcome(wa));
       }
       return reply([infoList("¡Hola, bienvenid@ de nuevo! 👋 ¿Cómo estás? ¿En qué te ayudo hoy?")]);
   }
@@ -340,6 +385,9 @@ export async function runPatBot(fromRaw: string, input: BotInput, now = Date.now
   // ¿Nombró un taller?
   const tl = TALLERES.find((x) => x.match.test(t));
   if (tl) return reply([tallerDetail(wa, tl)]);
+
+  // Primer mensaje desde un anuncio («Más información», «¿Sigue disponible?»…): se le muestra ese curso
+  if (first && fromAd) return reply([tallerDetail(wa, fromAd)]);
 
   // Fuera de los temas conocidos: no inventa información ni muestra una oferta como respuesta.
   state.misses = state.missAt && now - state.missAt < 30 * 60_000 ? (state.misses ?? 0) + 1 : 1;
@@ -379,6 +427,8 @@ function intent(t: string) {
   if (/^(horario|horarios|que dias son|cuando empiezan|a que hora)$/.test(t) || (aboutPatronato && has(t, /horario|hora|dias?\b|cuando|inicio|inicia|empieza|comienza|fecha|turno/))) return "horario";
   if (has(t, /inscrib|matricul|separar (un |mi )?cupo|vacante/) && aboutPatronato) return "inscribir";
   if (TALLERES.some((x) => x.match.test(t))) return "";
+  // Mensajes típicos de los anuncios: «¡Hola! Quiero más información», «¿Sigue disponible?»
+  if (has(t, /\b(mas info|mas informacion|informes?|detalles|sigue disponible|esta disponible|me interesa|quiero saber)\b/)) return "interes";
   if (has(t, /taller|curso|clase/) || /^(que ofrecen|que ensenan|que tienen)$/.test(t)) return "talleres";
   if (/^(gracias|muchas gracias|ok|okey|listo|perfecto|genial|chevere|dale)$/.test(t)) return "gracias";
   if (/^(menu|inicio|opciones|info|informacion)$/.test(t)) return "menu";
