@@ -184,7 +184,7 @@ function tallerDetail(wa: string, t: Taller): BotReply {
 function precioTaller(wa: string, t: Taller): BotReply {
   return inscribir(
     wa,
-    `💰 *${short(t)}: solo ${monthly()}*\n\n📚 ${t.perMonth} clases al mes · ${t.days.toLowerCase()}, de ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n📈 Cada nivel dura ${ORG.levelMonths} meses (básico → intermedio → avanzado) y pagas mes a mes\n🎓 Incluye certificado, asesoría constante y PDF impreso\n🧰 Cada alumno trae sus propios materiales\n\n💜 Separas tu cupo yapeando tu primer mes (*${money(ORG.price)}*).\n\n${closing(t)}`,
+    `💰 *${short(t)}: solo ${monthly()}*\n\n📚 ${t.perMonth} clases al mes · ${t.days.toLowerCase()}, de ${ORG.hours}\n📅 Inicia el *${fmtStart(t.start)}*\n\n📈 *Cada nivel dura ${ORG.levelMonths} meses* (${t.perMonth * ORG.levelMonths} clases) = *${money(ORG.price * ORG.levelMonths)} en total por nivel*\nPagas mes a mes: ${money(ORG.price)} cada mes. Niveles: básico → intermedio → avanzado\n\n🎓 Incluye certificado, asesoría constante y PDF impreso\n🧰 Cada alumno trae sus propios materiales\n\n💜 Separas tu cupo yapeando tu primer mes (*${money(ORG.price)}*).\n\n${closing(t)}`,
     t,
   );
 }
@@ -201,7 +201,7 @@ const ANSWERS = {
   precio: (wa: string) =>
     inscribir(
       wa,
-      `💰 *Solo ${monthly()}*\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n🧰 Cada alumno trae sus propios materiales; el Patronato no los proporciona.\n\n🔴 Incluye:\n${ORG.includes.map((i) => `↪ ${i}`).join("\n")}\n\n📈 ${levelsPath()}. Cursos 100 % prácticos y teóricos, de la mano de profesionales.\n\n💜 Separas tu cupo yapeando tu primer mes al *${fmtPhone(ORG.yape)}*\n\n⚠️ ${ORG.policy}`,
+      `💰 *Solo ${monthly()}*\n\n${TALLERES.map((x) => `${x.emoji} ${short(x)}: ${x.perMonth} clases al mes`).join("\n")}\n\n📈 Cada nivel dura ${ORG.levelMonths} meses = *${money(ORG.price * ORG.levelMonths)} por nivel* (pagas ${money(ORG.price)} cada mes)\n\n🧰 Cada alumno trae sus propios materiales; el Patronato no los proporciona.\n\n🔴 Incluye:\n${ORG.includes.map((i) => `↪ ${i}`).join("\n")}\n\n📈 ${levelsPath()}. Cursos 100 % prácticos y teóricos, de la mano de profesionales.\n\n💜 Separas tu cupo yapeando tu primer mes al *${fmtPhone(ORG.yape)}*\n\n⚠️ ${ORG.policy}`,
     ),
   horario: (wa: string) =>
     inscribir(
