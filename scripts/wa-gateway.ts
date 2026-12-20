@@ -101,7 +101,7 @@ let connecting = false;
 
 function scheduleReconnect(reason: string, immediate = false) {
   if (reconnectTimer) return;
-  const delay = immediate ? 1500 : Math.min(120_000, 3000 * 2 ** Math.min(reconnectAttempts++, 6));
+  const delay = immediate ? 1500 : Math.min(30_000, 3000 * 2 ** Math.min(reconnectAttempts++, 6));
   status = "desconectado";
   log(`↻ ${reason}. Reintento en ${Math.ceil(delay / 1000)} s`);
   record("connection", `${reason}; reintento en ${Math.ceil(delay / 1000)} s`);
@@ -182,6 +182,7 @@ async function connect() {
       if (connectTimeout) clearTimeout(connectTimeout);
       connectTimeout = null;
       const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+      const wasQr = status === "qr";
       status = "desconectado";
       me = null;
       sock = null;
@@ -192,6 +193,17 @@ async function connect() {
           rmSync(AUTH_DB, { force: true });
         } catch {}
         scheduleReconnect("Sesión cerrada; se necesita escanear un QR nuevo", true);
+      } else if (code === DisconnectReason.restartRequired) {
+        // 515: pasa justo después de escanear el QR. WhatsApp pide reconectar YA con la sesión nueva;
+        // si se espera (antes hasta 120 s) la vinculación parece colgada en "Conectando…".
+        reconnectAttempts = 0;
+        log("🔗 QR escaneado; WhatsApp pide reiniciar la conexión");
+        scheduleReconnect("QR escaneado, terminando de vincular", true);
+      } else if (wasQr && code === DisconnectReason.timedOut) {
+        // 408 mientras se mostraba el QR: nadie lo escaneó a tiempo. Se genera otro enseguida
+        // para que el QR esté siempre visible en el panel.
+        reconnectAttempts = 0;
+        scheduleReconnect("El QR venció sin escanearse; genero uno nuevo", true);
       } else if (code === DisconnectReason.connectionReplaced) {
         log("⚠️ Otra instancia abrió esta sesión. No compito con ella; apágala para recuperar producción.");
         record("error", "Otra instancia de WhatsApp reemplazó la sesión de producción");
